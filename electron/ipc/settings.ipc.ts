@@ -15,6 +15,7 @@ const PRE_LOGIN_READ_KEYS = new Set([
   'tax_number',
   'language',
   'idle_timeout_minutes',
+  'idle_lock_minutes',
   'setup_complete',
 ]);
 
@@ -23,8 +24,10 @@ const SETUP_WRITE_KEYS = new Set([
   'restaurant_address',
   'restaurant_phone',
   'tax_number',
+  'receipt_footer',
   'language',
   'idle_timeout_minutes',
+  'idle_lock_minutes',
   'setup_complete',
   'tax_enabled',
   'tax_percent',

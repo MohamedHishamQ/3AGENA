@@ -6,13 +6,14 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { initDatabase, closeDatabase } from '../electron/db/connection';
+import { initDatabase, closeDatabase, getDb } from '../electron/db/connection';
 import { runMigrations } from '../electron/db/migrations';
 import { SettingsService } from '../electron/services/settings.service';
 import { UserService } from '../electron/services/user.service';
 import { ShiftService } from '../electron/services/shift.service';
 import { OrderService } from '../electron/services/order.service';
-import { PrintService } from '../electron/printing/print.service';
+import { PrintService, translatePrintError } from '../electron/printing/print.service';
+import { paperWidthMicrons, computePageHeightMicrons } from '../electron/printing/renderer';
 import {
   buildReceiptDataForOrder,
   buildKitchenDataForOrder,
@@ -138,5 +139,99 @@ describe('Phase 4: Thermal Printing (X-Printer XP80)', () => {
     await printService.retryJob(job.id);
     const doneJob = printService.getJob(job.id)!;
     expect(doneJob.status).toBe('done');
+  });
+
+  it('normalizes escpos_raw and raw print methods', () => {
+    settings.set('print_method', 'escpos_raw');
+    expect(printService.getConfig().print_method).toBe('escpos_raw');
+
+    settings.set('print_method', 'raw');
+    expect(printService.getConfig().print_method).toBe('escpos_raw');
+  });
+
+  it('returns truthful failure/success results from testPrint()', async () => {
+    settings.set('receipt_printer', 'XP-80');
+
+    printService.executeJob = async () => {
+      throw new Error('print job canceled');
+    };
+    const failRes = await printService.testPrint();
+    expect(failRes.success).toBe(false);
+    expect(failRes.status).toBe('failed');
+    expect(failRes.error).toContain('print job canceled');
+    expect(failRes.errorAr).toContain('إلغاء أمر الطباعة');
+    expect(printService.getJob(failRes.jobId)?.status).toBe('failed');
+
+    printService.executeJob = async () => {
+      // simulated success
+    };
+    const okRes = await printService.testPrint();
+    expect(okRes.success).toBe(true);
+    expect(okRes.status).toBe('done');
+    expect(okRes.error).toBeNull();
+    expect(printService.getJob(okRes.jobId)?.status).toBe('done');
+  });
+
+  it('ignores old failed/pending jobs non-destructively without deleting rows or burst-printing them', async () => {
+    settings.set('receipt_printer', 'XP-80');
+    const db = getDb();
+
+    // Seed old failed and old pending jobs with past timestamps
+    db.prepare(
+      "INSERT INTO print_jobs (id, type, order_id, data_json, status, attempts, last_error, created_at, updated_at) VALUES (?, 'test', NULL, '{}', 'failed', 1, 'No driver set!', '2026-01-01 10:00:00', '2026-01-01 10:00:00')"
+    ).run('old-failed-1');
+    db.prepare(
+      "INSERT INTO print_jobs (id, type, order_id, data_json, status, attempts, last_error, created_at, updated_at) VALUES (?, 'test', NULL, '{}', 'pending', 0, NULL, '2026-01-01 10:01:00', '2026-01-01 10:01:00')"
+    ).run('old-pending-1');
+
+    expect(printService.countFailed()).toBe(2);
+
+    const cleared = printService.clearFailedJobs();
+    expect(cleared.clearedCount).toBe(2);
+    expect(printService.countFailed()).toBe(0);
+
+    // Zero rows deleted from DB
+    const totalRows = db.prepare('SELECT COUNT(*) as c FROM print_jobs').get() as { c: number };
+    expect(totalRows.c).toBe(2);
+
+    // processQueue() must skip old pending job so it doesn't burst-print
+    const executedIds: string[] = [];
+    printService.executeJob = async (job) => {
+      executedIds.push(job.id);
+    };
+    await printService.processQueue();
+    expect(executedIds).toEqual([]);
+    expect(printService.getJob('old-pending-1')?.status).toBe('pending');
+
+    // A brand-new testPrint still runs immediately even though old jobs are ignored
+    const testRes = await printService.testPrint();
+    expect(testRes.success).toBe(true);
+    expect(executedIds).toEqual([testRes.jobId]);
+
+    // Manual retry of an old job still works when explicitly requested
+    const retried = await printService.retryJob('old-failed-1');
+    expect(retried?.status).toBe('done');
+    expect(executedIds).toEqual([testRes.jobId, 'old-failed-1']);
+
+    // Diagnostics tracks active vs all-time failed counts
+    const diag = await printService.getDiagnostics();
+    expect(diag.failedCount).toBe(0);
+    expect(diag.totalFailedAllTime).toBe(0);
+    expect(diag.ignoredBefore).toBe(cleared.ignoredBefore);
+    expect(diag.recentJobs.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('translates common print errors into Arabic and clamps thermal page dimensions safely', () => {
+    expect(translatePrintError('No driver set!')).toContain('No driver set');
+    expect(translatePrintError('print job canceled')).toContain('إلغاء أمر الطباعة');
+    expect(translatePrintError('OpenPrinter failed (code 1801)')).toContain('تعذّر فتح الطابعة');
+    expect(translatePrintError('custom raw error')).toBe('custom raw error');
+
+    expect(paperWidthMicrons('80mm')).toBe(80000);
+    expect(paperWidthMicrons('58mm')).toBe(58000);
+    expect(computePageHeightMicrons(0, 576, 80000)).toBe(100000);
+    expect(computePageHeightMicrons(50000, 576, 80000)).toBe(3000000);
+    expect(computePageHeightMicrons(900, 576, 80000)).toBeGreaterThanOrEqual(100000);
+    expect(computePageHeightMicrons(900, 576, 80000)).toBeLessThanOrEqual(3000000);
   });
 });

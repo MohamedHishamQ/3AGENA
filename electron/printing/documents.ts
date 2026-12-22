@@ -33,12 +33,21 @@ function digitsSetting(): 'western' | 'arabic_indic' {
 }
 
 function resolveLogo(): string | null {
-  try {
-    const p = path.join(process.cwd(), 'assets', 'images', 'logo.jpg');
-    return fs.existsSync(p) ? p : null;
-  } catch {
-    return null;
+  const candidates = [
+    path.join(process.cwd(), 'assets', 'images', 'logo.jpg'),
+    path.join(__dirname, '..', '..', 'assets', 'images', 'logo.jpg'),
+    typeof process.resourcesPath === 'string'
+      ? path.join(process.resourcesPath, 'assets', 'images', 'logo.jpg')
+      : '',
+  ].filter(Boolean);
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) return p;
+    } catch {
+      // try next
+    }
   }
+  return null;
 }
 
 export function orderTypeLabelOf(t: string): string {

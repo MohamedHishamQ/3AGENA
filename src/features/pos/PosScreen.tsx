@@ -137,6 +137,19 @@ export function PosScreen({ user, shift }: PosScreenProps) {
         if (draftJson) {
           const draft = JSON.parse(draftJson) as OrderDraft;
           if (draft.v === 1) {
+            if (draft.heldOrderId) {
+              try {
+                const details = await window.api.orders.getDetails(draft.heldOrderId);
+                const status = (details?.order as { status?: string } | undefined)?.status;
+                if (status !== 'open' && status !== 'held') {
+                  await window.api.orders.clearDraft();
+                  return;
+                }
+              } catch {
+                await window.api.orders.clearDraft();
+                return;
+              }
+            }
             setOrderType(draft.orderType);
             setTableId(draft.tableId);
             setTableName(draft.tableName);
@@ -255,6 +268,7 @@ export function PosScreen({ user, shift }: PosScreenProps) {
     setDelivery({ ...EmptyDeliveryForm });
     setHeldOrderId(null);
     setHeldDailyNumber(null);
+    setSaveError(null);
     pendingCreateKeyRef.current = null;
     setSelectedCategory('favorites');
     if (window.api) window.api.orders.clearDraft().catch(() => undefined);
@@ -329,7 +343,9 @@ export function PosScreen({ user, shift }: PosScreenProps) {
       setLastResult({ dailyNumber, total, change, held: false });
     } catch (err) {
       console.error('Payment failed', err);
-      setSaveError(err instanceof Error ? err.message : 'فشل حفظ الطلب. تأكد من وجود وردية مفتوحة ثم حاول مرة أخرى.');
+      const message = err instanceof Error ? err.message : 'فشل حفظ الطلب. تأكد من وجود وردية مفتوحة ثم حاول مرة أخرى.';
+      setSaveError(message);
+      throw err instanceof Error ? err : new Error(message);
     } finally {
       inFlightRef.current = false;
       setSaving(false);

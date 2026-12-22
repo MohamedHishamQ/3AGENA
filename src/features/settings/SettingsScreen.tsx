@@ -34,9 +34,33 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ user: _user, onB
   const [newZone, setNewZone] = useState({ name: '', fee: '' });
   const [newDriver, setNewDriver] = useState({ name: '', phone: '' });
 
+  // Print diagnostics state
+  const [printDiag, setPrintDiag] = useState<any | null>(null);
+  const [testingPrint, setTestingPrint] = useState(false);
+  const [clearingFailed, setClearingFailed] = useState(false);
+  const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
+  const [testPrintResult, setTestPrintResult] = useState<{
+    success: boolean;
+    error?: string | null;
+    errorAr?: string | null;
+    deviceName?: string;
+    method?: string;
+    durationMs?: number;
+  } | null>(null);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const loadPrintDiagnostics = async () => {
+    if (!window.api?.print?.getDiagnostics) return;
+    try {
+      const diag = await window.api.print.getDiagnostics(15);
+      setPrintDiag(diag);
+    } catch (err) {
+      console.error('Failed to load print diagnostics:', err);
+    }
   };
 
   // Load all settings & hardware devices
@@ -61,6 +85,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ user: _user, onB
         setDeliveryZones(zns || []);
         setDriversList(drs || []);
       }
+      await loadPrintDiagnostics();
     } catch (err) {
       console.error('Failed to load settings:', err);
     } finally {
@@ -84,6 +109,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ user: _user, onB
         await window.api.settings.set(key, val);
       }
       showToast('✓ تم حفظ جميع الإعدادات بنجاح');
+      await loadPrintDiagnostics();
     } catch (err: any) {
       showToast(`فشل حفظ الإعدادات: ${err.message}`);
     } finally {
@@ -140,12 +166,61 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ user: _user, onB
 
   // Hardware test actions
   const handleTestPrint = async () => {
-    if (!(window.api as any)?.print?.test) return;
+    if (!window.api?.print?.test) return;
+    setTestingPrint(true);
+    setTestPrintResult(null);
     try {
-      await (window.api as any).print.test();
-      showToast('✓ تم إرسال صفحة الاختبار لطابعة الإيصالات');
+      const res = await window.api.print.test();
+      if (res && typeof res === 'object' && 'success' in res) {
+        setTestPrintResult(res);
+        if (res.success) {
+          showToast(`✓ نجحت تجربة الطباعة على "${res.deviceName || settings.receipt_printer || ''}"`);
+        } else {
+          showToast(`✗ فشلت تجربة الطباعة: ${res.errorAr || res.error || 'سبب غير معروف'}`);
+        }
+      } else {
+        setTestPrintResult({ success: true, deviceName: settings.receipt_printer });
+        showToast('✓ تم إرسال صفحة الاختبار لطابعة الإيصالات');
+      }
     } catch (err: any) {
-      showToast(`فشل اختبار الطباعة: ${err.message}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      setTestPrintResult({ success: false, error: msg, errorAr: msg });
+      showToast(`✗ فشل اختبار الطباعة: ${msg}`);
+    } finally {
+      setTestingPrint(false);
+      await loadPrintDiagnostics();
+    }
+  };
+
+  const handleClearFailedJobs = async () => {
+    if (!window.api?.print?.clearFailed) return;
+    setClearingFailed(true);
+    try {
+      const res = await window.api.print.clearFailed();
+      showToast(`✓ تم تجاهل ${res.clearedCount} مهمة فاشلة/معلقة قديمة (لم تُحذف أي بيانات تاريخية)`);
+      await loadPrintDiagnostics();
+    } catch (err: any) {
+      showToast(`فشل مسح العداد: ${err.message}`);
+    } finally {
+      setClearingFailed(false);
+    }
+  };
+
+  const handleRetryJob = async (jobId: string) => {
+    if (!window.api?.print?.retryJob) return;
+    setRetryingJobId(jobId);
+    try {
+      const res = await window.api.print.retryJob(jobId);
+      if (res.success) {
+        showToast('✓ تمت إعادة الطباعة بنجاح');
+      } else {
+        showToast(`✗ فشلت إعادة الطباعة: ${res.errorAr || res.error || 'سبب غير معروف'}`);
+      }
+    } catch (err: any) {
+      showToast(`✗ خطأ أثناء إعادة الطباعة: ${err.message}`);
+    } finally {
+      setRetryingJobId(null);
+      await loadPrintDiagnostics();
     }
   };
 
@@ -684,9 +759,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ user: _user, onB
                     <button
                       type="button"
                       onClick={handleTestPrint}
-                      className="px-3.5 py-1.5 bg-[#71330F] hover:bg-[#71330F]/90 text-white font-bold text-xs rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer"
+                      disabled={testingPrint}
+                      className="px-3.5 py-1.5 bg-[#71330F] hover:bg-[#71330F]/90 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer"
                     >
-                      🖨️ تجربة الطباعة
+                      {testingPrint ? '⏳ جاري الطباعة...' : '🖨️ تجربة الطباعة'}
                     </button>
                     <button
                       type="button"
@@ -697,6 +773,38 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ user: _user, onB
                     </button>
                   </div>
                 </div>
+
+                {/* Live Test Print Result Banner */}
+                {testPrintResult && (
+                  <div
+                    className={`p-4 rounded-xl border-2 text-xs font-bold space-y-1 ${
+                      testPrintResult.success
+                        ? 'bg-green-50 border-green-300 text-[#2E7D32]'
+                        : 'bg-red-50 border-red-300 text-[#C62828]'
+                    }`}
+                  >
+                    <div className="text-sm font-black">
+                      {testPrintResult.success ? '✓ نجحت تجربة الطباعة' : '✗ فشلت تجربة الطباعة'}
+                    </div>
+                    <div>
+                      الطابعة: <span className="font-mono" dir="ltr">{testPrintResult.deviceName || settings.receipt_printer || 'غير محددة'}</span>
+                      {testPrintResult.method && <> • الأسلوب: <span className="font-mono" dir="ltr">{testPrintResult.method}</span></>}
+                      {typeof testPrintResult.durationMs === 'number' && <> • المدة: {testPrintResult.durationMs} مللي ثانية</>}
+                    </div>
+                    {!testPrintResult.success && (
+                      <>
+                        <div className="text-[#B21F24] leading-relaxed">
+                          السبب: {testPrintResult.errorAr || testPrintResult.error || 'سبب غير معروف'}
+                        </div>
+                        {testPrintResult.error && testPrintResult.errorAr && testPrintResult.error !== testPrintResult.errorAr && (
+                          <div className="font-mono text-[11px] opacity-80 break-all" dir="ltr">
+                            {testPrintResult.error}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
@@ -711,6 +819,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ user: _user, onB
                         <option key={idx} value={p}>{p}</option>
                       ))}
                     </select>
+                    {printDiag && settings.receipt_printer && !printersList.includes(settings.receipt_printer) && (
+                      <div className="mt-1 text-[11px] font-bold text-[#C62828]">
+                        ⚠ اسم الطابعة المحفوظ غير مطابق حرفياً لأي طابعة متصلة حالياً — اخترها من القائمة واحفظ.
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -725,6 +838,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ user: _user, onB
                         <option key={idx} value={p}>{p}</option>
                       ))}
                     </select>
+                    {printDiag && settings.kitchen_printer && !printersList.includes(settings.kitchen_printer) && (
+                      <div className="mt-1 text-[11px] font-bold text-[#C62828]">
+                        ⚠ اسم طابعة المطبخ المحفوظ غير مطابق حرفياً لأي طابعة متصلة حالياً.
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -745,14 +863,22 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ user: _user, onB
                     <label className="block text-xs font-bold text-[#71330F] mb-1.5">أسلوب نقل أمر الطباعة</label>
                     <select
                       value={
-                        settings.print_method === 'windows_driver' ? 'windows_driver' : 'thermal_raster'
+                        settings.print_method === 'windows_driver'
+                          ? 'windows_driver'
+                          : settings.print_method === 'escpos_raw'
+                          ? 'escpos_raw'
+                          : 'thermal_raster'
                       }
                       onChange={(e) => handleChange('print_method', e.target.value)}
                       className="w-full px-3.5 py-2.5 bg-[#FFF4D8]/30 border border-[#71330F]/20 rounded-xl font-bold text-sm"
                     >
-                      <option value="thermal_raster">ESC/POS Raster (محرك نقطي حراري مع معالجة عربية دقيقة)</option>
-                      <option value="windows_driver">Windows Driver (طباعة مباشرة عبر تعريف الويندوز)</option>
+                      <option value="thermal_raster">ESC/POS Raster (نقطي عبر WinSpool RAW مع بديل تلقائي لتعريف الويندوز)</option>
+                      <option value="escpos_raw">ESC/POS Raw (بايتات خام مباشرة عبر WinSpool — بدون تحويل تلقائي)</option>
+                      <option value="windows_driver">Windows Driver (طباعة مباشرة عبر تعريف الويندوز بنافذة مخفية)</option>
                     </select>
+                    <div className="mt-1 text-[11px] font-semibold text-[#71330F]/70">
+                      ملاحظة: بعد تغيير الأسلوب أو الطابعة اضغط <b>«حفظ التغييرات»</b> بالأعلى قبل تجربة الطباعة.
+                    </div>
                   </div>
                 </div>
 
@@ -798,6 +924,139 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ user: _user, onB
                     <span className="text-xs font-bold">طباعة الأرقام على الإيصال بالأرقام المشرقية (١٢٣) بدلاً من (123)</span>
                   </label>
                 </div>
+
+                {/* Diagnostics Panel */}
+                {printDiag && (
+                  <div className="pt-4 border-t border-[#71330F]/15 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-sm font-black text-[#B21F24]">لوحة تشخيص الطباعة وسجل المهام</h4>
+                        <p className="text-[11px] font-semibold text-[#71330F]/65">
+                          فحص مطابقة الطابعة والمهام الفاشلة السابقة — مسح المهام القديمة يخفيها من العداد ويمنع طباعتها التلقائية دون حذف أي سجل تاريخي.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={loadPrintDiagnostics}
+                          className="px-3 py-1.5 bg-white hover:bg-[#FFF4D8] text-[#71330F] font-bold text-xs rounded-xl border border-[#71330F]/20 cursor-pointer"
+                        >
+                          تحديث التشخيص
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleClearFailedJobs}
+                          disabled={clearingFailed || (printDiag.failedCount === 0 && printDiag.pendingCount === 0)}
+                          className="px-3 py-1.5 bg-[#C62828] hover:bg-[#C62828]/90 disabled:opacity-40 text-white font-bold text-xs rounded-xl cursor-pointer"
+                        >
+                          {clearingFailed ? 'جاري المسح...' : 'مسح المهام الفاشلة القديمة'}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3 rounded-xl bg-[#FFF4D8]/50 border border-[#71330F]/10">
+                        <div className="text-[#71330F]/70 font-semibold">مهام فاشلة/معلقة نشطة</div>
+                        <div className={`text-xl font-black mt-0.5 ${printDiag.failedCount > 0 ? 'text-[#C62828]' : 'text-[#2E7D32]'}`}>
+                          {printDiag.failedCount}
+                        </div>
+                        {printDiag.totalFailedAllTime > printDiag.failedCount && (
+                          <div className="text-[10px] text-[#71330F]/60">
+                            إجمالي السجل التاريخي: {printDiag.totalFailedAllTime}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="p-3 rounded-xl bg-[#FFF4D8]/50 border border-[#71330F]/10">
+                        <div className="text-[#71330F]/70 font-semibold">مطابقة اسم طابعة الإيصالات</div>
+                        <div className={`text-sm font-black mt-1 ${printDiag.savedReceiptPrinterFound ? 'text-[#2E7D32]' : 'text-[#C62828]'}`}>
+                          {printDiag.config.receipt_printer
+                            ? printDiag.savedReceiptPrinterFound
+                              ? '✓ مطابق تماماً'
+                              : '✗ غير موجود في القائمة'
+                            : 'لم تُحدَّد طابعة'}
+                        </div>
+                        <div className="font-mono text-[10px] text-[#71330F]/70 truncate mt-0.5" dir="ltr">
+                          {printDiag.config.receipt_printer || '—'}
+                        </div>
+                      </div>
+
+                      <div className="p-3 rounded-xl bg-[#FFF4D8]/50 border border-[#71330F]/10">
+                        <div className="text-[#71330F]/70 font-semibold">الطابعات المتاحة في الويندوز</div>
+                        <div className="text-xl font-black mt-0.5 text-[#71330F]">
+                          {printDiag.availablePrinters.length}
+                        </div>
+                        <div className="font-mono text-[10px] text-[#71330F]/70 truncate mt-0.5" dir="ltr">
+                          {printDiag.availablePrinters.map((p: any) => p.name).join(' | ') || '—'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {printDiag.lastError && (
+                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs space-y-1">
+                        <div className="font-black text-[#C62828]">آخر خطأ طباعة مسجل:</div>
+                        <div className="font-bold text-[#71330F]">{printDiag.lastErrorAr || printDiag.lastError}</div>
+                        {printDiag.lastErrorAr && printDiag.lastErrorAr !== printDiag.lastError && (
+                          <div className="font-mono text-[10px] text-[#C62828]/80 break-all" dir="ltr">
+                            {printDiag.lastError}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {printDiag.recentJobs && printDiag.recentJobs.length > 0 && (
+                      <div className="overflow-x-auto max-h-60 border border-[#71330F]/10 rounded-xl">
+                        <table className="w-full text-xs">
+                          <thead className="bg-[#FFF4D8]/60 text-[#71330F]/80">
+                            <tr>
+                              <th className="py-2 px-3 text-right">النوع</th>
+                              <th className="py-2 px-2 text-center">الحالة</th>
+                              <th className="py-2 px-2 text-center">محاولات</th>
+                              <th className="py-2 px-2 text-right">السبب</th>
+                              <th className="py-2 px-2 text-left">إجراء</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#71330F]/10">
+                            {printDiag.recentJobs.map((j: any) => (
+                              <tr key={j.id} className="hover:bg-[#FFF4D8]/25">
+                                <td className="py-2 px-3 font-bold">{j.type}</td>
+                                <td className="py-2 px-2 text-center">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-lg font-bold text-[10px] ${
+                                      j.status === 'done'
+                                        ? 'bg-green-100 text-[#2E7D32]'
+                                        : j.status === 'failed'
+                                        ? 'bg-red-100 text-[#C62828]'
+                                        : 'bg-amber-100 text-amber-900'
+                                    }`}
+                                  >
+                                    {j.status === 'done' ? 'تمت' : j.status === 'failed' ? 'فشلت' : j.status === 'printing' ? 'جارية' : 'معلقة'}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-2 text-center font-mono">{j.attempts}</td>
+                                <td className="py-2 px-2 text-[#C62828] max-w-xs truncate" title={j.error_ar || j.last_error || ''}>
+                                  {j.error_ar || j.last_error || '—'}
+                                </td>
+                                <td className="py-2 px-2 text-left">
+                                  {j.status === 'failed' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRetryJob(j.id)}
+                                      disabled={retryingJobId === j.id}
+                                      className="px-2.5 py-1 bg-[#71330F] text-white rounded-lg font-bold text-[10px] disabled:opacity-50 cursor-pointer"
+                                    >
+                                      {retryingJobId === j.id ? '...' : 'إعادة'}
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

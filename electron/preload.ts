@@ -319,10 +319,23 @@ const api = {
     setConfig: (updates: Record<string, unknown>): Promise<{ success: boolean }> =>
       ipcRenderer.invoke('print:setConfig', updates),
     listPrinters: (): Promise<string[]> => ipcRenderer.invoke('print:listPrinters'),
-    test: (): Promise<{ success: boolean }> => ipcRenderer.invoke('print:test'),
+    test: (): Promise<{
+      success: boolean;
+      jobId?: string;
+      status?: 'done' | 'failed';
+      error?: string | null;
+      errorAr?: string | null;
+      deviceName?: string;
+      method?: string;
+      durationMs?: number;
+    }> => ipcRenderer.invoke('print:test'),
+    getDiagnostics: (limit?: number): Promise<any> => ipcRenderer.invoke('print:getDiagnostics', limit),
+    clearFailed: (): Promise<{ ignoredBefore: string; clearedCount: number }> =>
+      ipcRenderer.invoke('print:clearFailed'),
     listJobs: (limit?: number): Promise<any[]> => ipcRenderer.invoke('print:listJobs', limit),
     failedCount: (): Promise<number> => ipcRenderer.invoke('print:failedCount'),
-    retryJob: (jobId: string): Promise<{ success: boolean }> => ipcRenderer.invoke('print:retryJob', jobId),
+    retryJob: (jobId: string): Promise<{ success: boolean; error?: string | null; errorAr?: string | null }> =>
+      ipcRenderer.invoke('print:retryJob', jobId),
     openCashDrawer: (): Promise<void> => ipcRenderer.invoke('print:openCashDrawer'),
     reprintReceipt: (orderId: string): Promise<any> => ipcRenderer.invoke('print:reprintReceipt', orderId),
     reprintLastReceipt: (): Promise<any> => ipcRenderer.invoke('print:reprintLastReceipt'),

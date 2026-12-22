@@ -146,7 +146,24 @@ export function registerOrdersHandlers(): void {
 
   ipcMain.handle('orders:getDraft', () => {
     requireSession();
-    return settingsService.get('crash_draft_order');
+    const raw = settingsService.get('crash_draft_order');
+    if (typeof raw === 'string') {
+      try {
+        const d = JSON.parse(raw) as { heldOrderId?: string | null };
+        if (d?.heldOrderId) {
+          const details = orderService.getOrderDetails(d.heldOrderId) as { order?: { status?: string } } | null;
+          const status = details?.order?.status;
+          if (status !== 'open' && status !== 'held') {
+            settingsService.set('crash_draft_order', null);
+            return null;
+          }
+        }
+      } catch {
+        settingsService.set('crash_draft_order', null);
+        return null;
+      }
+    }
+    return raw;
   });
 
   ipcMain.handle('orders:clearDraft', () => {

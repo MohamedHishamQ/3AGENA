@@ -114,6 +114,7 @@ export function PaymentModal({
       await onConfirmPayment(payments, { collectedAmount, idempotencyKey });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'فشل تسجيل الدفع');
+    } finally {
       setSubmitting(false);
     }
   };

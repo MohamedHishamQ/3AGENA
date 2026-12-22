@@ -53,6 +53,16 @@ export function registerPrintHandlers(): void {
     return printService.testPrint();
   });
 
+  ipcMain.handle('print:getDiagnostics', (_e, limit?: number) => {
+    requireSession();
+    return printService.getDiagnostics(limit ?? 15);
+  });
+
+  ipcMain.handle('print:clearFailed', () => {
+    requireManagerOrOwner();
+    return printService.clearFailedJobs();
+  });
+
   ipcMain.handle('print:listJobs', (_e, limit?: number) => {
     requireSession();
     return printService.listJobs(limit ?? 30);
@@ -65,8 +75,13 @@ export function registerPrintHandlers(): void {
 
   ipcMain.handle('print:retryJob', async (_e, jobId: string) => {
     requireSession();
-    await printService.retryJob(jobId);
-    return { success: true };
+    const job = await printService.retryJob(jobId);
+    const success = job?.status === 'done';
+    return {
+      success,
+      error: success ? null : job?.last_error ?? 'فشلت إعادة المحاولة',
+      errorAr: success ? null : job?.error_ar ?? 'فشلت إعادة المحاولة',
+    };
   });
 
   ipcMain.handle('print:openCashDrawer', () => {

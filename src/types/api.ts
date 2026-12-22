@@ -402,7 +402,7 @@ export interface ElectronAPI {
       receipt_printer: string;
       kitchen_printer: string;
       paper_width: '80mm' | '58mm';
-      print_method: 'thermal_raster' | 'windows_driver';
+      print_method: 'thermal_raster' | 'windows_driver' | 'escpos_raw';
       auto_print_receipt: boolean;
       auto_print_kitchen: boolean;
       cash_drawer_on_cash: boolean;
@@ -410,10 +410,51 @@ export interface ElectronAPI {
     }>;
     setConfig(updates: Record<string, unknown>): Promise<{ success: boolean }>;
     listPrinters(): Promise<string[]>;
-    test(): Promise<{ success: boolean }>;
+    test(): Promise<{
+      success: boolean;
+      jobId?: string;
+      status?: 'done' | 'failed';
+      error?: string | null;
+      errorAr?: string | null;
+      deviceName?: string;
+      method?: string;
+      durationMs?: number;
+    }>;
+    getDiagnostics(limit?: number): Promise<{
+      config: {
+        receipt_printer: string;
+        kitchen_printer: string;
+        paper_width: '80mm' | '58mm';
+        print_method: 'thermal_raster' | 'windows_driver' | 'escpos_raw';
+        auto_print_receipt: boolean;
+        auto_print_kitchen: boolean;
+        cash_drawer_on_cash: boolean;
+        receipt_digits: 'western' | 'arabic_indic';
+      };
+      availablePrinters: Array<{ name: string; displayName: string; isDefault: boolean; status: number }>;
+      savedReceiptPrinterFound: boolean;
+      savedKitchenPrinterFound: boolean;
+      failedCount: number;
+      totalFailedAllTime: number;
+      pendingCount: number;
+      ignoredBefore: string | null;
+      lastError: string | null;
+      lastErrorAr: string | null;
+      recentJobs: Array<{
+        id: string;
+        type: string;
+        order_id: string | null;
+        status: 'pending' | 'printing' | 'done' | 'failed';
+        attempts: number;
+        last_error: string | null;
+        error_ar?: string | null;
+        created_at: string;
+      }>;
+    }>;
+    clearFailed(): Promise<{ ignoredBefore: string; clearedCount: number }>;
     listJobs(limit?: number): Promise<unknown[]>;
     failedCount(): Promise<number>;
-    retryJob(jobId: string): Promise<{ success: boolean }>;
+    retryJob(jobId: string): Promise<{ success: boolean; error?: string | null; errorAr?: string | null }>;
     openCashDrawer(): Promise<void>;
     reprintReceipt(orderId: string): Promise<unknown>;
     reprintLastReceipt(): Promise<unknown>;
