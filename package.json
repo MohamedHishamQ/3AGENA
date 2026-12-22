@@ -4,7 +4,7 @@
   "description": "Agina POS - نظام نقاط البيع لعجينة",
   "main": "dist-electron/main.js",
   "scripts": {
-    "dev": "vite --port 3000 --host 0.0.0.0",
+    "dev": "vite",
     "dev:electron": "concurrently \"vite --port 3000\" \"wait-on http://localhost:3000 && tsc -p tsconfig.electron.json && electron .\"",
     "build:renderer": "tsc && vite build",
     "build:electron": "tsc -p tsconfig.electron.json && node scripts/copy-migrations.js",
