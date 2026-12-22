@@ -1,0 +1,141 @@
+{
+  "app": {
+    "name": "Agina POS",
+    "subtitle": "Point of Sale for Feteer & Pizza",
+    "systemStatus": "System Status",
+    "database": "Database",
+    "tables": "Tables Count",
+    "migrationVersion": "Data Version",
+    "version": "App Version",
+    "direction": "Text Direction",
+    "language": "Language",
+    "connected": "Connected",
+    "waiting": "Connecting...",
+    "rtl": "Right-to-Left"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "add": "Add",
+    "search": "Search",
+    "back": "Back",
+    "next": "Next",
+    "confirm": "Confirm",
+    "close": "Close",
+    "print": "Print",
+    "export": "Export",
+    "yes": "Yes",
+    "no": "No",
+    "loading": "Loading...",
+    "error": "Error",
+    "success": "Success",
+    "warning": "Warning",
+    "noData": "No data available",
+    "required": "Required",
+    "optional": "Optional",
+    "total": "Total",
+    "subtotal": "Subtotal",
+    "egp": "EGP"
+  },
+  "auth": {
+    "login": "Login",
+    "logout": "Logout",
+    "enterPin": "Enter PIN",
+    "wrongPin": "Wrong PIN",
+    "locked": "Screen Locked",
+    "tapToUnlock": "Enter PIN to unlock"
+  },
+  "roles": {
+    "owner": "Owner",
+    "manager": "Manager",
+    "cashier": "Cashier"
+  },
+  "pos": {
+    "newOrder": "New Order",
+    "pay": "Pay",
+    "hold": "Hold",
+    "resume": "Resume",
+    "orderNumber": "Order #",
+    "dineIn": "Dine In",
+    "takeaway": "Takeaway",
+    "delivery": "Delivery",
+    "cash": "Cash",
+    "card": "Card",
+    "wallet": "Wallet / InstaPay",
+    "amountReceived": "Amount Received",
+    "changeDue": "Change Due",
+    "discount": "Discount",
+    "serviceCharge": "Service Charge",
+    "tax": "Tax",
+    "deliveryFee": "Delivery Fee",
+    "note": "Note",
+    "qty": "Qty",
+    "price": "Price",
+    "remove": "Remove"
+  },
+  "shift": {
+    "openShift": "Open Shift",
+    "closeShift": "Close Shift",
+    "openingCash": "Opening Cash",
+    "countedCash": "Counted Cash",
+    "expectedCash": "Expected Cash",
+    "difference": "Difference",
+    "cashIn": "Cash In",
+    "cashOut": "Cash Out"
+  },
+  "menu": {
+    "categories": "Categories",
+    "items": "Items",
+    "variants": "Sizes",
+    "modifiers": "Modifiers",
+    "combos": "Combos",
+    "addItem": "Add Item",
+    "editItem": "Edit Item",
+    "addCategory": "Add Category",
+    "price": "Price",
+    "available": "Available",
+    "unavailable": "Unavailable",
+    "favorite": "Favorite"
+  },
+  "orders": {
+    "activeOrders": "Active Orders",
+    "heldOrders": "Held Orders",
+    "orderHistory": "Order History",
+    "void": "Void Order",
+    "refund": "Refund",
+    "reprint": "Reprint",
+    "status": {
+      "open": "Open",
+      "paid": "Paid",
+      "held": "Held",
+      "voided": "Voided",
+      "refunded": "Refunded"
+    },
+    "kitchenStatus": {
+      "new": "New",
+      "preparing": "Preparing",
+      "ready": "Ready",
+      "delivered": "Delivered"
+    }
+  },
+  "reports": {
+    "title": "Reports",
+    "dashboard": "Dashboard",
+    "salesSummary": "Sales Summary",
+    "dailySales": "Daily Sales",
+    "bestSellers": "Best Sellers",
+    "salesByHour": "Sales by Hour",
+    "salesByCashier": "Sales by Cashier"
+  },
+  "settings": {
+    "title": "Settings",
+    "restaurantInfo": "Restaurant Info",
+    "printers": "Printers",
+    "usersAndRoles": "Users & Roles",
+    "backup": "Backup",
+    "language": "Language",
+    "about": "About"
+  }
+}

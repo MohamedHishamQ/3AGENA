@@ -1,0 +1,141 @@
+{
+  "app": {
+    "name": "عجينة POS",
+    "subtitle": "نظام نقاط البيع للفطير والبيتزا",
+    "systemStatus": "حالة النظام",
+    "database": "قاعدة البيانات",
+    "tables": "عدد الجداول",
+    "migrationVersion": "إصدار البيانات",
+    "version": "إصدار التطبيق",
+    "direction": "اتجاه الكتابة",
+    "language": "اللغة",
+    "connected": "متصل",
+    "waiting": "جاري الاتصال...",
+    "rtl": "يمين لليسار"
+  },
+  "common": {
+    "save": "حفظ",
+    "cancel": "إلغاء",
+    "delete": "حذف",
+    "edit": "تعديل",
+    "add": "إضافة",
+    "search": "بحث",
+    "back": "رجوع",
+    "next": "التالي",
+    "confirm": "تأكيد",
+    "close": "إغلاق",
+    "print": "طباعة",
+    "export": "تصدير",
+    "yes": "نعم",
+    "no": "لا",
+    "loading": "جاري التحميل...",
+    "error": "خطأ",
+    "success": "تم بنجاح",
+    "warning": "تحذير",
+    "noData": "لا توجد بيانات",
+    "required": "مطلوب",
+    "optional": "اختياري",
+    "total": "الإجمالي",
+    "subtotal": "المجموع الفرعي",
+    "egp": "ج.م"
+  },
+  "auth": {
+    "login": "تسجيل الدخول",
+    "logout": "تسجيل الخروج",
+    "enterPin": "أدخل الرقم السري",
+    "wrongPin": "رقم سري خاطئ",
+    "locked": "تم قفل الشاشة",
+    "tapToUnlock": "أدخل الرقم السري لفتح القفل"
+  },
+  "roles": {
+    "owner": "المالك",
+    "manager": "مدير",
+    "cashier": "كاشير"
+  },
+  "pos": {
+    "newOrder": "طلب جديد",
+    "pay": "دفع",
+    "hold": "تعليق",
+    "resume": "استئناف",
+    "orderNumber": "رقم الطلب",
+    "dineIn": "صالة",
+    "takeaway": "تيك أواي",
+    "delivery": "دليفري",
+    "cash": "نقدي",
+    "card": "فيزا",
+    "wallet": "محفظة / انستاباي",
+    "amountReceived": "المبلغ المستلم",
+    "changeDue": "الباقي",
+    "discount": "خصم",
+    "serviceCharge": "خدمة",
+    "tax": "ضريبة",
+    "deliveryFee": "رسوم التوصيل",
+    "note": "ملاحظة",
+    "qty": "الكمية",
+    "price": "السعر",
+    "remove": "إزالة"
+  },
+  "shift": {
+    "openShift": "فتح وردية",
+    "closeShift": "إغلاق وردية",
+    "openingCash": "النقدية الافتتاحية",
+    "countedCash": "النقدية المعدودة",
+    "expectedCash": "النقدية المتوقعة",
+    "difference": "الفرق",
+    "cashIn": "إدخال نقدية",
+    "cashOut": "إخراج نقدية"
+  },
+  "menu": {
+    "categories": "الأقسام",
+    "items": "الأصناف",
+    "variants": "الأحجام",
+    "modifiers": "الإضافات",
+    "combos": "العروض",
+    "addItem": "إضافة صنف",
+    "editItem": "تعديل صنف",
+    "addCategory": "إضافة قسم",
+    "price": "السعر",
+    "available": "متاح",
+    "unavailable": "غير متاح",
+    "favorite": "مفضل"
+  },
+  "orders": {
+    "activeOrders": "الطلبات النشطة",
+    "heldOrders": "الطلبات المعلقة",
+    "orderHistory": "سجل الطلبات",
+    "void": "إلغاء الطلب",
+    "refund": "استرداد",
+    "reprint": "إعادة طباعة",
+    "status": {
+      "open": "مفتوح",
+      "paid": "مدفوع",
+      "held": "معلق",
+      "voided": "ملغي",
+      "refunded": "مسترد"
+    },
+    "kitchenStatus": {
+      "new": "جديد",
+      "preparing": "جاري التحضير",
+      "ready": "جاهز",
+      "delivered": "تم التسليم"
+    }
+  },
+  "reports": {
+    "title": "التقارير",
+    "dashboard": "لوحة التحكم",
+    "salesSummary": "ملخص المبيعات",
+    "dailySales": "مبيعات اليوم",
+    "bestSellers": "الأكثر مبيعاً",
+    "salesByHour": "المبيعات بالساعة",
+    "salesByCashier": "مبيعات الكاشير"
+  },
+  "settings": {
+    "title": "الإعدادات",
+    "restaurantInfo": "بيانات المطعم",
+    "printers": "الطابعات",
+    "usersAndRoles": "المستخدمين والصلاحيات",
+    "backup": "النسخ الاحتياطي",
+    "language": "اللغة",
+    "about": "عن التطبيق"
+  }
+}

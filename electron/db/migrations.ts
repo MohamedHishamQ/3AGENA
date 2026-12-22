@@ -1,0 +1,100 @@
+/**
+ * Agina POS - Database Migration System
+ * 
+ * Runs versioned SQL migration files in order at startup.
+ * Each migration runs inside a transaction for safety.
+ * The current version is tracked in a migrations table.
+ */
+
+import fs from 'fs';
+import path from 'path';
+import { getDb } from './connection';
+import { logger } from '../services/logger';
+
+function resolveMigrationsDir(): string | null {
+  const candidates = [
+    path.join(__dirname, 'migrations'),
+    path.join(__dirname, '../../electron/db/migrations'),
+    path.join(process.cwd(), 'electron/db/migrations'),
+    path.join(process.cwd(), 'dist-electron/db/migrations'),
+    typeof process.resourcesPath !== 'undefined' ? path.join(process.resourcesPath, 'migrations') : '',
+  ].filter(Boolean);
+
+  for (const dir of candidates) {
+    if (fs.existsSync(dir)) {
+      const sqlFiles = fs.readdirSync(dir).filter(f => f.endsWith('.sql'));
+      if (sqlFiles.length > 0) {
+        return dir;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Run all pending migrations in order
+ */
+export function runMigrations(): void {
+  const db = getDb();
+
+  // Create the migrations tracking table if it doesn't exist
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
+  // Get current version
+  const currentVersion = db.prepare(
+    'SELECT COALESCE(MAX(version), 0) as version FROM migrations'
+  ).get() as { version: number };
+
+  const migrationsDir = resolveMigrationsDir();
+  
+  if (!migrationsDir) {
+    logger.warn('No migrations directory with SQL files found, skipping');
+    return;
+  }
+
+  logger.info(`Loading migrations from: ${migrationsDir}`);
+
+  const files = fs.readdirSync(migrationsDir)
+    .filter(f => f.endsWith('.sql'))
+    .sort();
+
+  for (const file of files) {
+    // Extract version number from filename (e.g., "001_init.sql" -> 1)
+    const match = file.match(/^(\d+)_/);
+    if (!match) {
+      logger.warn(`Skipping migration file with invalid name: ${file}`);
+      continue;
+    }
+
+    const version = parseInt(match[1], 10);
+    if (version <= currentVersion.version) {
+      continue; // Already applied
+    }
+
+    const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf-8');
+
+    logger.info(`Running migration ${version}: ${file}`);
+
+    // Run migration in a transaction
+    const runMigration = db.transaction(() => {
+      db.exec(sql);
+      db.prepare(
+        'INSERT INTO migrations (version, name) VALUES (?, ?)'
+      ).run(version, file);
+    });
+
+    try {
+      runMigration();
+      logger.info(`Migration ${version} applied successfully`);
+    } catch (error) {
+      logger.error(`Migration ${version} failed:`, error);
+      throw error; // Stop startup on migration failure
+    }
+  }
+}

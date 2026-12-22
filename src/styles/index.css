@@ -1,0 +1,170 @@
+/* 
+ * Agina POS - Main Stylesheet
+ * Uses Tailwind CSS v4 with custom theme tokens from the brand identity
+ */
+
+@import "tailwindcss";
+
+/* ============================================================
+ * Brand Theme Tokens (Section 4 of the spec)
+ * Sampled from the actual logo image
+ * ============================================================ */
+
+@theme {
+  --color-brand-yellow: #FFC20E;
+  --color-brand-maroon: #B21F24;
+  --color-brand-brown: #71330F;
+  --color-white: #FFFFFF;
+  --color-cream: #FFF4D8;
+  --color-success: #2E7D32;
+  --color-danger: #C62828;
+
+  --font-cairo: 'DIN Next LT Arabic', 'Cairo', sans-serif;
+  --font-din: 'DIN Next LT Arabic', 'Cairo', sans-serif;
+  --font-lalezar: 'Jozoor', 'Lalezar', cursive, sans-serif;
+  --font-jozoor: 'Jozoor', 'Lalezar', cursive, sans-serif;
+  --font-freestyle: 'Freestyle Script', cursive, sans-serif;
+}
+
+/* ============================================================
+ * Local Font Loading
+ * Fonts are bundled in assets/fonts/ directory for offline use
+ * ============================================================ */
+
+@font-face {
+  font-family: 'DIN Next LT Arabic';
+  src: local('DIN Next LT Arabic'), local('DINNextLTArabic-Regular'),
+       url('/assets/fonts/DINNextLTArabic-Regular.ttf') format('truetype'),
+       url('/assets/fonts/Cairo-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'DIN Next LT Arabic';
+  src: local('DIN Next LT Arabic Bold'), local('DINNextLTArabic-Bold'),
+       url('/assets/fonts/DINNextLTArabic-Bold.ttf') format('truetype'),
+       url('/assets/fonts/Cairo-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Jozoor';
+  src: local('Jozoor'), local('Jozoor-Regular'),
+       url('/assets/fonts/Jozoor-Regular.ttf') format('truetype'),
+       url('/assets/fonts/Lalezar-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Freestyle Script';
+  src: local('Freestyle Script'),
+       url('/assets/fonts/Freestyle-Script.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Cairo';
+  src: url('/assets/fonts/Cairo-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Cairo';
+  src: url('/assets/fonts/Cairo-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Cairo';
+  src: url('/assets/fonts/Cairo-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Lalezar';
+  src: url('/assets/fonts/Lalezar-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ============================================================
+ * Base Styles
+ * ============================================================ */
+
+html {
+  direction: rtl;
+}
+
+html[dir="ltr"] {
+  direction: ltr;
+}
+
+body {
+  font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+  background-color: #FFF4D8;
+  color: #71330F;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #FFF4D8;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #71330F;
+  border-radius: 4px;
+  opacity: 0.3;
+}
+
+/* Accessibility focus styles */
+*:focus-visible {
+  outline: 3px solid #FFC20E;
+  outline-offset: 2px;
+}
+
+/* ============================================================
+ * Brand Identity Utilities & Wave Pattern
+ * ============================================================ */
+
+.font-jozoor {
+  font-family: var(--font-jozoor);
+}
+
+.font-din {
+  font-family: var(--font-din);
+}
+
+.font-freestyle {
+  font-family: var(--font-freestyle);
+}
+
+/* Signature brand wave pattern divider in burgundy & canary yellow */
+.brand-wave-pattern {
+  background-color: #B21F24;
+  background-image: radial-gradient(circle at 10px 10px, #FFC20E 2px, transparent 0),
+                    radial-gradient(circle at 30px 30px, #FFC20E 2px, transparent 0);
+  background-size: 40px 40px;
+}
+
