@@ -76,18 +76,19 @@ function baseCss(): string {
       @font-face { font-family: 'Cairo'; src: url('Cairo-Regular.ttf'); }
       @font-face { font-family: 'Cairo'; font-weight: 700; src: url('Cairo-Bold.ttf'); }
       * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 100%; max-width: 100%; background: #fff; color: #000; }
       body { direction: rtl; text-align: right; font-family: 'Cairo', 'Segoe UI', Arial, sans-serif;
-             color: #000; background: #fff; width: 72mm; padding: 2mm 3mm; }
+             color: #000; background: #fff; padding: 8px 10px; line-height: 1.35; font-size: 13px; }
       .center { text-align: center; }
-      .big { font-size: 17px; font-weight: 700; }
-      .huge { font-size: 21px; font-weight: 700; }
-      .muted { color: #444; }
-      .rule { border-top: 1px dashed #000; margin: 6px 0; }
-      table { width: 100%; border-collapse: collapse; font-size: 12px; }
-      td { padding: 2px 0; vertical-align: top; }
-      .tot-row td:last-child, .line-price { white-space: nowrap; text-align: left; }
+      .big { font-size: 18px; font-weight: 700; }
+      .huge { font-size: 22px; font-weight: 700; }
+      .muted { color: #222; }
+      .rule { border-top: 1.5px dashed #000; margin: 7px 0; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      td { padding: 3px 0; vertical-align: top; }
+      .tot-row td:last-child, .line-price { white-space: nowrap; text-align: left; font-weight: 700; }
       .mono { font-family: 'Courier New', monospace; }
-      .logo { max-width: 40mm; max-height: 18mm; margin: 4px auto 2px; display: block; image-rendering: pixelated; }
+      .logo { max-width: 150px; max-height: 70px; margin: 4px auto 4px; display: block; image-rendering: pixelated; }
     </style>`;
 }
 

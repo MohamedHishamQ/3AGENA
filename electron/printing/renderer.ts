@@ -165,7 +165,7 @@ async function loadHiddenWindow(
 
   const win = new BrowserWindow({
     show: false,
-    width: widthPx + 32,
+    width: widthPx,
     height: 400,
     backgroundColor: '#ffffff',
     webPreferences: {
@@ -338,21 +338,30 @@ export interface RasterResult {
 export async function renderHtmlToPngFile(html: string, paperWidth: '80mm' | '58mm'): Promise<RasterResult> {
   const { app } = await getElectronModule();
   const widthPx = paperWidthPx(paperWidth);
+  // Match 96 DPI CSS rendering to 203 DPI thermal dots (576px for 80mm, 384px for 58mm)
+  const zoom = paperWidth === '58mm' ? 1.55 : 2.1;
   const win: any = await loadHiddenWindow(html, widthPx, { offscreen: true });
   try {
-    const measuredHeight: number = await win.webContents.executeJavaScript(
-      'Math.ceil(Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, 120))'
-    );
-    const captureHeight = Math.min(Math.max(measuredHeight + 28, 120), 6000);
-    win.setContentSize(widthPx, captureHeight);
+    win.webContents.setZoomFactor(zoom);
+    win.setContentSize(widthPx, 400);
     await new Promise((r) => setTimeout(r, 120));
 
-    const image = await win.webContents.capturePage({
+    const measuredBodyHeight: number = await win.webContents.executeJavaScript(
+      'Math.ceil(Math.max(document.body.getBoundingClientRect().height, document.body.scrollHeight, document.body.offsetHeight, 100))'
+    );
+    const captureHeight = Math.min(Math.max(Math.ceil(measuredBodyHeight * zoom) + 28, 160), 6000);
+    win.setContentSize(widthPx, captureHeight);
+    await new Promise((r) => setTimeout(r, 140));
+
+    const rawImage = await win.webContents.capturePage({
       x: 0,
       y: 0,
       width: widthPx,
       height: captureHeight,
     });
+    // Guarantee exact thermal dot width even when Windows display scaling is 125% / 150%
+    const rawSize = rawImage.getSize();
+    const image = rawSize.width !== widthPx ? rawImage.resize({ width: widthPx }) : rawImage;
     const buffer = image.toPNG();
     const outPath = path.join(
       app.getPath('temp'),
@@ -360,7 +369,7 @@ export async function renderHtmlToPngFile(html: string, paperWidth: '80mm' | '58
     );
     fs.writeFileSync(outPath, buffer);
     const size = image.getSize();
-    logger.info(`[print] Raster PNG ready: ${outPath} (${size.width}x${size.height}px, ${buffer.length} bytes)`);
+    logger.info(`[print] Raster PNG ready: ${outPath} (${size.width}x${size.height}px, zoom=${zoom}, raw=${rawSize.width}x${rawSize.height}, ${buffer.length} bytes)`);
     return { pngPath: outPath, heightPx: size.height, widthPx: size.width, bytes: buffer.length };
   } finally {
     if (!win.isDestroyed()) win.destroy();
