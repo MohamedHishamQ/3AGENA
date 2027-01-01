@@ -49,6 +49,35 @@ export function App() {
   const [showCashModal, setShowCashModal] = useState(false);
   const [showCloseShiftModal, setShowCloseShiftModal] = useState(false);
   const [_lastShiftSummary, setLastShiftSummary] = useState<ShiftSummaryInfo | null>(null);
+  const [auditBroken, setAuditBroken] = useState<{ brokenSeq?: number; reason?: string } | null>(null);
+  const [clockFlagged, setClockFlagged] = useState(false);
+
+  useEffect(() => {
+    if (!currentUser || !window.api) return;
+    window.api.audit
+      ?.verifyChain?.()
+      .then((res) => {
+        if (res && !res.ok) setAuditBroken({ brokenSeq: res.brokenSeq, reason: res.reason });
+        else setAuditBroken(null);
+      })
+      .catch(() => {});
+    window.api.app
+      ?.getClockStatus?.()
+      .then((st) => setClockFlagged(Boolean(st?.flagged)))
+      .catch(() => {});
+  }, [currentUser]);
+
+  const handleConfirmClock = async () => {
+    if (!window.api?.app?.confirmClockByOwner) return;
+    const reason = window.prompt('اكتب سبب تأكيد ساعة الجهاز (٥ حروف على الأقل):');
+    if (!reason) return;
+    try {
+      const st = await window.api.app.confirmClockByOwner(reason);
+      setClockFlagged(Boolean(st.flagged));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'فشل تأكيد الساعة');
+    }
+  };
 
   // Initialize application state from Electron main process
   const initApp = async () => {
@@ -211,6 +240,27 @@ export function App() {
         onLock={() => setIsLocked(true)}
         onLogout={logout}
       />
+
+      {auditBroken && (
+        <div className="bg-[#C62828] text-white px-6 py-2.5 text-sm font-black flex items-center justify-between">
+          <span>⚠️ تحذير أمني: سلسلة سجل التدقيق مكسورة ({auditBroken.reason || `رقم ${auditBroken.brokenSeq}`})</span>
+        </div>
+      )}
+
+      {clockFlagged && (
+        <div className="bg-[#B21F24] text-white px-6 py-2.5 text-sm font-black flex items-center justify-between">
+          <span>⏰ ساعة الجهاز غير سليمة — البيع متوقف. نادي المالك لتأكيد الساعة.</span>
+          {currentUser.role === 'owner' && (
+            <button
+              type="button"
+              onClick={handleConfirmClock}
+              className="px-3 py-1 rounded-lg bg-[#FFC20E] text-[#B21F24] text-xs font-black cursor-pointer"
+            >
+              تأكيد الساعة
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Main Content Area */}
       <main className="flex-1 p-6 flex flex-col items-center justify-center">

@@ -14,6 +14,8 @@ import { runMigrations } from './db/migrations';
 import { setupLogger, logger } from './services/logger';
 import { registerAllIPC } from './ipc';
 import { PrintService } from './printing/print.service';
+import { AuditService } from './services/audit.service';
+import { ClockService } from './services/clock.service';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -112,6 +114,20 @@ app.whenReady().then(async () => {
     // 3. Run migrations
     runMigrations();
     logger.info('Database migrations complete');
+
+    // 3.5 Verify audit hash chain & check system clock
+    const auditCheck = new AuditService().verifyAuditChain();
+    if (!auditCheck.ok) {
+      logger.error(`AUDIT CHAIN BROKEN: ${auditCheck.reason} (seq=${auditCheck.brokenSeq})`);
+    }
+    ClockService.checkClock();
+    setInterval(() => {
+      try {
+        ClockService.checkClock();
+      } catch (err) {
+        logger.error('Periodic clock check error:', err);
+      }
+    }, 60_000).unref();
 
     // 4. Register IPC handlers
     registerAllIPC();

@@ -26,13 +26,25 @@ export function initDatabase(dbPath: string): void {
   // Enable WAL mode for crash safety and performance
   db.pragma('journal_mode = WAL');
 
+  // Ensure durability on power loss
+  db.pragma('synchronous = FULL');
+
   // Enable foreign keys
   db.pragma('foreign_keys = ON');
 
   // Reasonable busy timeout (5 seconds)
   db.pragma('busy_timeout = 5000');
 
-  logger.info('Database initialized with WAL mode');
+  // Run startup integrity check and log result
+  try {
+    const integrity = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
+    const status = integrity?.[0]?.integrity_check ?? 'unknown';
+    logger.info(`Database integrity_check: ${status}`);
+  } catch (err) {
+    logger.error('Database integrity_check failed:', err);
+  }
+
+  logger.info('Database initialized with WAL mode (synchronous=FULL)');
 }
 
 /**

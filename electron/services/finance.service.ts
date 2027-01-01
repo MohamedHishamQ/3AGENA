@@ -259,7 +259,7 @@ export class FinanceService {
       params.push(filter.accountId);
     }
 
-    query += ` ORDER BY e.created_at DESC`;
+    query += ` ORDER BY e.created_at DESC, e.id DESC`;
     return db.prepare(query).all(...params) as any[];
   }
 }

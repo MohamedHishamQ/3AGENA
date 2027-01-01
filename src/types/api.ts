@@ -249,6 +249,8 @@ export interface ElectronAPI {
     getVersion(): Promise<string>;
     getPlatform(): Promise<string>;
     getDbPath(): Promise<string>;
+    getClockStatus(): Promise<{ flagged: boolean; maxSeenUtc: string | null; flaggedAt: string | null }>;
+    confirmClockByOwner(reason: string): Promise<{ flagged: boolean; maxSeenUtc: string | null; flaggedAt: string | null }>;
   };
   settings: {
     get(key: string): Promise<unknown>;
@@ -417,6 +419,8 @@ export interface ElectronAPI {
   };
   audit: {
     list(limit?: number): Promise<unknown[]>;
+    verifyChain(): Promise<{ ok: boolean; checkedCount: number; brokenSeq?: number; reason?: string }>;
+    exportCsv(limit?: number): Promise<{ success: boolean; filePath?: string; canceled?: boolean }>;
   };
   print: {
     getConfig(): Promise<{

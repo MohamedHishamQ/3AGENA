@@ -132,7 +132,7 @@ export class ShiftService {
       FROM shifts s
       LEFT JOIN users u ON s.user_id = u.id
       WHERE s.status = 'open'
-      ORDER BY s.opened_at DESC
+      ORDER BY s.opened_at DESC, s.id DESC
       LIMIT 1
     `).get() as (Shift & { user_name: string }) | undefined;
 

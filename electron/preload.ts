@@ -145,6 +145,10 @@ const api = {
     getVersion: (): Promise<string> => ipcRenderer.invoke('app:getVersion'),
     getPlatform: (): Promise<string> => ipcRenderer.invoke('app:getPlatform'),
     getDbPath: (): Promise<string> => ipcRenderer.invoke('app:getDbPath'),
+    getClockStatus: (): Promise<{ flagged: boolean; maxSeenUtc: string | null; flaggedAt: string | null }> =>
+      ipcRenderer.invoke('clock:status'),
+    confirmClockByOwner: (reason: string): Promise<{ flagged: boolean; maxSeenUtc: string | null; flaggedAt: string | null }> =>
+      ipcRenderer.invoke('clock:confirmByOwner', reason),
   },
 
   settings: {
@@ -392,6 +396,10 @@ const api = {
 
   audit: {
     list: (limit = 50): Promise<unknown[]> => ipcRenderer.invoke('audit:list', limit),
+    verifyChain: (): Promise<{ ok: boolean; checkedCount: number; brokenSeq?: number; reason?: string }> =>
+      ipcRenderer.invoke('audit:verifyChain'),
+    exportCsv: (limit?: number): Promise<{ success: boolean; filePath?: string; canceled?: boolean }> =>
+      ipcRenderer.invoke('audit:exportCsv', limit),
   },
 
   reports: {

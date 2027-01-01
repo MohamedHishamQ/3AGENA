@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { getDb } from './connection';
 import { logger } from '../services/logger';
+import { cairoDayKey, parseUtcDate } from '../util/cairo';
 
 function resolveMigrationsDir(): string | null {
   const candidates = [
@@ -84,6 +85,31 @@ export function runMigrations(): void {
     // Run migration in a transaction
     const runMigration = db.transaction(() => {
       db.exec(sql);
+      if (version === 9) {
+        // Backfill orders.day_key and invoice_sequences using JS Africa/Cairo timezone
+        const orders = db
+          .prepare('SELECT id, created_at, daily_number FROM orders WHERE day_key IS NULL')
+          .all() as Array<{ id: string; created_at: string; daily_number: number }>;
+        const updateOrderDayKey = db.prepare('UPDATE orders SET day_key = ? WHERE id = ?');
+        const maxPerDay = new Map<string, number>();
+
+        for (const o of orders) {
+          const dk = cairoDayKey(parseUtcDate(o.created_at));
+          updateOrderDayKey.run(dk, o.id);
+          const prev = maxPerDay.get(dk) ?? 0;
+          if (o.daily_number > prev) {
+            maxPerDay.set(dk, o.daily_number);
+          }
+        }
+
+        const upsertSeq = db.prepare(`
+          INSERT INTO invoice_sequences(day_key, next_number) VALUES(?, ?)
+          ON CONFLICT(day_key) DO UPDATE SET next_number = MAX(next_number, excluded.next_number)
+        `);
+        for (const [dk, maxNum] of maxPerDay.entries()) {
+          upsertSeq.run(dk, maxNum);
+        }
+      }
       db.prepare(
         'INSERT INTO migrations (version, name) VALUES (?, ?)'
       ).run(version, file);

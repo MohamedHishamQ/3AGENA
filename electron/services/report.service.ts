@@ -387,7 +387,7 @@ export class ReportService {
         ) as total_sales
       FROM shifts s
       JOIN users u ON u.id = s.user_id
-      ORDER BY s.opened_at DESC
+      ORDER BY s.opened_at DESC, s.id DESC
       LIMIT ?
     `).all(limit) as any[];
 

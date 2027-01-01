@@ -14,6 +14,8 @@ import { AuditService } from './audit.service';
 import { SettingsService } from './settings.service';
 import { CustomersService } from './customers.service';
 import { InventoryService } from './inventory.service';
+import { ClockService } from './clock.service';
+import { cairoDayKey, cairoNowIso } from '../util/cairo';
 import { logger } from './logger';
 
 export type OrderType = 'dine_in' | 'takeaway' | 'delivery';
@@ -361,17 +363,19 @@ export class OrderService {
   }
 
   /**
-   * Get next daily order number (e.g. 1, 2, 3...) resetting at midnight local date
+   * Atomically allocate the next daily order number for the given Cairo dayKey
+   * inside the active order transaction (so a rollback never burns a number).
    */
-  getNextDailyNumber(): number {
+  allocateDailyNumber(dayKey: string): number {
     const db = getDb();
-    const todayStr = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
-    const row = db.prepare(`
-      SELECT COALESCE(MAX(daily_number), 0) + 1 as next_num
-      FROM orders
-      WHERE date(created_at) = date('now')
-    `).get() as { next_num: number };
-    return row.next_num;
+    const row = db
+      .prepare(
+        `INSERT INTO invoice_sequences(day_key, next_number) VALUES(?, 1)
+         ON CONFLICT(day_key) DO UPDATE SET next_number = next_number + 1
+         RETURNING next_number`
+      )
+      .get(dayKey) as { next_number: number };
+    return row.next_number;
   }
 
   /**
@@ -381,6 +385,10 @@ export class OrderService {
     input: CreateOrderInput
   ): { orderId: string; dailyNumber: number; total: number; totals: CalculatedTotals; duplicate?: boolean } {
     const db = getDb();
+
+    if (ClockService.isClockFlagged()) {
+      throw new Error('ساعة الجهاز غير سليمة. نادي المالك');
+    }
 
     // Idempotency guard: if the same key already created an order, return it safely
     if (input.idempotency_key) {
@@ -418,7 +426,9 @@ export class OrderService {
     }
 
     const orderId = input.id || uuidv4();
-    const dailyNumber = this.getNextDailyNumber();
+    const nowIso = cairoNowIso();
+    const dayKey = cairoDayKey(new Date(nowIso));
+    let dailyNumber = 0;
     const orderStatus = input.status || (input.payments && input.payments.length > 0 ? 'paid' : 'open');
     const kitchenStatus = 'new';
     const defaults = this.getPricingDefaults();
@@ -518,10 +528,12 @@ export class OrderService {
     });
 
     const createTransaction = db.transaction(() => {
+      dailyNumber = this.allocateDailyNumber(dayKey);
+
       // 1. Insert order record (do NOT write legacy discount_value)
       db.prepare(`
         INSERT INTO orders (
-          id, branch_id, daily_number, source, type, status, kitchen_status,
+          id, branch_id, daily_number, day_key, source, type, status, kitchen_status,
           table_id, customer_id, customer_name, customer_phone,
           delivery_address, delivery_area, delivery_fee, driver_id,
           subtotal, discount_type, discount_value, discount_percent_bp, discount_value_piasters,
@@ -530,19 +542,20 @@ export class OrderService {
           idempotency_key, held_at, stock_deducted,
           created_at, updated_at, paid_at
         ) VALUES (
-          ?, ?, ?, 'pos', ?, ?, ?,
+          ?, ?, ?, ?, 'pos', ?, ?, ?,
           ?, ?, ?, ?,
           ?, ?, ?, ?,
           ?, ?, NULL, ?, ?,
           ?, ?, ?,
           ?, ?, ?, ?, ?, ?, ?,
           ?, ?, 0,
-          datetime('now'), datetime('now'), ?
+          ?, ?, ?
         )
       `).run(
         orderId,
         input.branch_id || 'main',
         dailyNumber,
+        dayKey,
         input.type,
         orderStatus,
         kitchenStatus,
@@ -569,8 +582,10 @@ export class OrderService {
         input.shift_id,
         input.user_id,
         input.idempotency_key || null,
-        orderStatus === 'held' ? new Date().toISOString() : null,
-        orderStatus === 'paid' ? new Date().toISOString() : null
+        orderStatus === 'held' ? nowIso : null,
+        nowIso,
+        nowIso,
+        orderStatus === 'paid' ? nowIso : null
       );
 
       if (validatedDiscount.hasDiscount) {
@@ -1069,7 +1084,7 @@ export class OrderService {
       LEFT JOIN users u ON o.user_id = u.id
       LEFT JOIN tables t ON o.table_id = t.id
       WHERE o.status = 'held' AND o.deleted_at IS NULL
-      ORDER BY o.created_at DESC
+      ORDER BY o.created_at DESC, o.id DESC
     `).all();
 
     return orders;
@@ -1128,7 +1143,7 @@ export class OrderService {
          LEFT JOIN users u ON u.id = o.user_id
          LEFT JOIN tables t ON t.id = o.table_id
          WHERE o.status IN ('open', 'held') AND o.deleted_at IS NULL
-         ORDER BY o.created_at`
+         ORDER BY o.created_at DESC, o.id DESC`
       )
       .all();
   }
@@ -1208,7 +1223,7 @@ export class OrderService {
          LEFT JOIN shifts s ON s.id = o.shift_id
          LEFT JOIN users su ON su.id = s.user_id
          WHERE ${conditions.join(' AND ')}
-         ORDER BY COALESCE(o.paid_at, o.created_at) DESC
+         ORDER BY COALESCE(o.paid_at, o.created_at) DESC, o.id DESC
          LIMIT ?`
       )
       .all(...params, limit);
