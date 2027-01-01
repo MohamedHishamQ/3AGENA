@@ -8,8 +8,8 @@ import { SafeUser, ShiftInfo } from '@/types/api';
 interface TopBarProps {
   user: SafeUser;
   shift: ShiftInfo | null;
-  currentView: 'pos' | 'menu' | 'reports' | 'settings' | 'users' | 'inventory';
-  onNavigate: (view: 'pos' | 'menu' | 'reports' | 'settings' | 'users' | 'inventory') => void;
+  currentView: 'pos' | 'menu' | 'reports' | 'settings' | 'users' | 'inventory' | 'partners';
+  onNavigate: (view: 'pos' | 'menu' | 'reports' | 'settings' | 'users' | 'inventory' | 'partners') => void;
   onOpenCashModal: () => void;
   onOpenCloseShiftModal: () => void;
   onLock: () => void;
@@ -145,6 +145,17 @@ export function TopBar({
                     }`}
                   >
                     المستخدمون (Users)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('partners')}
+                    className={`h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      currentView === 'partners'
+                        ? 'bg-[#B21F24] text-white shadow-xs'
+                        : 'text-[#71330F] hover:bg-white/60'
+                    }`}
+                  >
+                    الشركاء
                   </button>
                 </>
               )}

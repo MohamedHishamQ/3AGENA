@@ -79,8 +79,13 @@ export function runMigrations(): void {
     }
 
     const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf-8');
+    const requiresFkOff = /^--\s*requires:\s*foreign_keys_off\b/im.test(sql) || version === 13;
 
-    logger.info(`Running migration ${version}: ${file}`);
+    logger.info(`Running migration ${version}: ${file}${requiresFkOff ? ' (foreign_keys=OFF)' : ''}`);
+
+    if (requiresFkOff) {
+      db.pragma('foreign_keys = OFF');
+    }
 
     // Run migration in a transaction
     const runMigration = db.transaction(() => {
@@ -110,6 +115,47 @@ export function runMigrations(): void {
           upsertSeq.run(dk, maxNum);
         }
       }
+      if (version === 13) {
+        // Safely rebuild payments to allow 'partner_account' regardless of whether 005_phase_1_2_3 ran
+        const cols = (db.pragma('table_info(payments)') as Array<{ name: string }>).map((c) => c.name);
+        const hasIdempotency = cols.includes('idempotency_key');
+        const hasPaymentType = cols.includes('payment_type');
+        db.exec(`
+          CREATE TABLE payments_new (
+            id TEXT PRIMARY KEY,
+            order_id TEXT NOT NULL REFERENCES orders(id),
+            method TEXT NOT NULL CHECK (method IN ('cash', 'card', 'wallet', 'partner_account')),
+            amount INTEGER NOT NULL,
+            received INTEGER NOT NULL DEFAULT 0,
+            change_amount INTEGER NOT NULL DEFAULT 0,
+            shift_id TEXT REFERENCES shifts(id),
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            idempotency_key TEXT,
+            payment_type TEXT NOT NULL DEFAULT 'order'
+          );
+          INSERT INTO payments_new (
+            id, order_id, method, amount, received, change_amount, shift_id, created_at, idempotency_key, payment_type
+          )
+          SELECT
+            id, order_id, method, amount, received, change_amount, shift_id, created_at,
+            ${hasIdempotency ? 'idempotency_key' : 'NULL'},
+            ${hasPaymentType ? 'payment_type' : "'order'"}
+          FROM payments;
+          DROP TABLE payments;
+          ALTER TABLE payments_new RENAME TO payments;
+          CREATE INDEX IF NOT EXISTS idx_payments_order ON payments(order_id);
+          CREATE INDEX IF NOT EXISTS idx_payments_shift_method ON payments(shift_id, method);
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_idempotency
+            ON payments(idempotency_key)
+            WHERE idempotency_key IS NOT NULL;
+        `);
+      }
+      if (requiresFkOff) {
+        const fkViolations = db.pragma('foreign_key_check') as unknown[];
+        if (Array.isArray(fkViolations) && fkViolations.length > 0) {
+          throw new Error(`Foreign key check failed in ${file}: ${JSON.stringify(fkViolations)}`);
+        }
+      }
       db.prepare(
         'INSERT INTO migrations (version, name) VALUES (?, ?)'
       ).run(version, file);
@@ -121,6 +167,10 @@ export function runMigrations(): void {
     } catch (error) {
       logger.error(`Migration ${version} failed:`, error);
       throw error; // Stop startup on migration failure
+    } finally {
+      if (requiresFkOff) {
+        db.pragma('foreign_keys = ON');
+      }
     }
   }
 }

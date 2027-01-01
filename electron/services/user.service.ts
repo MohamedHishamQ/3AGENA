@@ -11,7 +11,7 @@ import { AuditService } from './audit.service';
 import { cairoDayKey, cairoNowIso } from '../util/cairo';
 import { logger } from './logger';
 
-export type UserRole = 'owner' | 'manager' | 'cashier';
+export type UserRole = 'owner' | 'manager' | 'cashier' | 'partner';
 
 export interface User {
   id: string;
@@ -256,7 +256,7 @@ export class UserService {
     if (!data.name || !data.name.trim()) {
       throw new Error('Name is required');
     }
-    if (!['owner', 'manager', 'cashier'].includes(data.role)) {
+    if (!['owner', 'manager', 'cashier', 'partner'].includes(data.role)) {
       throw new Error('Invalid role');
     }
     if (!data.pin || !/^\d{4,6}$/.test(data.pin)) {
@@ -275,8 +275,8 @@ export class UserService {
       throw new Error('A user with this name already exists');
     }
 
-    const defaultMaxDiscount = data.role === 'manager' ? 25 : 10;
-    const maxDiscount = data.max_discount_percent ?? defaultMaxDiscount;
+    const defaultMaxDiscount = data.role === 'manager' ? 25 : data.role === 'partner' ? 0 : 10;
+    const maxDiscount = data.role === 'partner' ? 0 : (data.max_discount_percent ?? defaultMaxDiscount);
 
     const id = uuidv4();
     const hashed = hashPin(data.pin);
@@ -332,7 +332,7 @@ export class UserService {
     if (updates.role === 'owner' && existing.role !== 'owner') {
       throw new Error('Cannot promote a user to owner');
     }
-    if (updates.role && !['owner', 'manager', 'cashier'].includes(updates.role)) {
+    if (updates.role && !['owner', 'manager', 'cashier', 'partner'].includes(updates.role)) {
       throw new Error('Invalid role');
     }
     if (updates.max_discount_percent !== undefined && (updates.max_discount_percent < 0 || updates.max_discount_percent > 100)) {

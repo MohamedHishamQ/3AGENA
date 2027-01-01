@@ -14,7 +14,7 @@ export const reasonSchema = z.string().trim().min(1, 'السبب مطلوب').ma
 
 export const userCreateSchema = z.object({
   name: nonEmptyText(100),
-  role: z.enum(['manager', 'cashier'], { message: 'الدور غير صالح' }),
+  role: z.enum(['manager', 'cashier', 'partner'], { message: 'الدور غير صالح' }),
   pin: z.string().regex(/^\d{4,8}$/, 'الرقم السري لازم يكون أرقام فقط'),
   max_discount_percent: z.number().min(0).max(100).optional(),
 });

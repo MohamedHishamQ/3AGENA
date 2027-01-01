@@ -91,7 +91,11 @@ export class ReportService {
    * Helper to build date/filter WHERE clauses for orders
    */
   private buildOrderFilter(filter?: ReportFilter, prefix = 'o'): { whereClause: string; params: unknown[] } {
-    const conditions: string[] = [`${prefix}.deleted_at IS NULL`, `${prefix}.status IN ('paid', 'partially_refunded', 'refunded')`];
+    const conditions: string[] = [
+      `${prefix}.deleted_at IS NULL`,
+      `${prefix}.status IN ('paid', 'partially_refunded', 'refunded')`,
+      `COALESCE(${prefix}.on_partner_account, 0) = 0`,
+    ];
     const params: unknown[] = [];
 
     if (filter?.startDate) {
@@ -380,10 +384,12 @@ export class ReportService {
         (
           SELECT COUNT(o.id) FROM orders o
           WHERE o.shift_id = s.id AND o.status IN ('paid', 'partially_refunded', 'refunded')
+            AND COALESCE(o.on_partner_account, 0) = 0
         ) as orders_count,
         (
           SELECT COALESCE(SUM(o.total), 0) FROM orders o
           WHERE o.shift_id = s.id AND o.status IN ('paid', 'partially_refunded', 'refunded')
+            AND COALESCE(o.on_partner_account, 0) = 0
         ) as total_sales
       FROM shifts s
       JOIN users u ON u.id = s.user_id

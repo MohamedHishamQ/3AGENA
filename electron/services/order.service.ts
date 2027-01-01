@@ -15,13 +15,14 @@ import { SettingsService } from './settings.service';
 import { CustomersService } from './customers.service';
 import { InventoryService } from './inventory.service';
 import { ClockService } from './clock.service';
+import { PartnerService } from './partner.service';
 import { cairoDayKey, cairoNowIso } from '../util/cairo';
 import { logger } from './logger';
 
 export type OrderType = 'dine_in' | 'takeaway' | 'delivery';
 export type OrderStatus = 'open' | 'paid' | 'held' | 'voided' | 'refunded' | 'partially_refunded';
 export type KitchenStatus = 'new' | 'preparing' | 'ready' | 'delivered';
-export type PaymentMethod = 'cash' | 'card' | 'wallet';
+export type PaymentMethod = 'cash' | 'card' | 'wallet' | 'partner_account';
 
 export interface OrderLineInput {
   item_id?: string | null;
@@ -90,8 +91,11 @@ export interface CreateOrderInput {
   discount_percent_bp?: number | null;
   discount_value_piasters?: number | null;
   discount_reason?: string | null;
-  discount_approval?: { approverId: string; role: 'owner' | 'manager' | 'cashier' } | null;
+  discount_approval?: { approverId: string; role: string } | null;
   approval_token?: string | null;
+  on_partner_account?: boolean;
+  partner_user_id?: string | null;
+  partner_pin?: string | null;
   note?: string | null;
   shift_id: string;
   user_id: string;
@@ -429,7 +433,21 @@ export class OrderService {
     const nowIso = cairoNowIso();
     const dayKey = cairoDayKey(new Date(nowIso));
     let dailyNumber = 0;
-    const orderStatus = input.status || (input.payments && input.payments.length > 0 ? 'paid' : 'open');
+
+    // Phase 4: Order on partner account requires partner_user_id + valid partner_pin verified in main process
+    const isPartnerOrder = Boolean(input.on_partner_account);
+    let verifiedPartnerId: string | null = null;
+    if (isPartnerOrder) {
+      if (!input.partner_user_id || !input.partner_pin) {
+        throw new Error('مطلوب اختيار الشريك وإدخال الرقم السري للشريك');
+      }
+      const partner = new PartnerService().verifyPartnerPin(input.partner_user_id, input.partner_pin);
+      verifiedPartnerId = partner.id;
+    }
+
+    const orderStatus = isPartnerOrder
+      ? 'paid'
+      : input.status || (input.payments && input.payments.length > 0 ? 'paid' : 'open');
     const kitchenStatus = 'new';
     const defaults = this.getPricingDefaults();
 
@@ -540,6 +558,7 @@ export class OrderService {
           discount_amount, discount_reason, discount_approved_by,
           service_charge, tax, total, note, shift_id, created_shift_id, user_id,
           idempotency_key, held_at, stock_deducted,
+          on_partner_account, partner_user_id,
           created_at, updated_at, paid_at
         ) VALUES (
           ?, ?, ?, ?, 'pos', ?, ?, ?,
@@ -549,6 +568,7 @@ export class OrderService {
           ?, ?, ?,
           ?, ?, ?, ?, ?, ?, ?,
           ?, ?, 0,
+          ?, ?,
           ?, ?, ?
         )
       `).run(
@@ -583,6 +603,8 @@ export class OrderService {
         input.user_id,
         input.idempotency_key || null,
         orderStatus === 'held' ? nowIso : null,
+        isPartnerOrder ? 1 : 0,
+        verifiedPartnerId,
         nowIso,
         nowIso,
         orderStatus === 'paid' ? nowIso : null
@@ -641,8 +663,34 @@ export class OrderService {
         }
       });
 
-      // 3. Insert payments if paid
-      if (input.payments && input.payments.length > 0) {
+      // 3. Insert payments if paid (or partner_account for partner orders)
+      if (isPartnerOrder && verifiedPartnerId) {
+        const pKey = input.idempotency_key ? `${input.idempotency_key}:p:0` : null;
+        db.prepare(`
+          INSERT INTO payments (
+            id, order_id, method, amount, received, change_amount, shift_id, idempotency_key, payment_type, created_at
+          ) VALUES (?, ?, 'partner_account', ?, ?, 0, ?, ?, 'order', ?)
+        `).run(uuidv4(), orderId, totals.total, totals.total, input.shift_id, pKey, nowIso);
+
+        if (totals.total > 0) {
+          db.prepare(`
+            INSERT INTO partner_transactions (
+              id, partner_user_id, type, amount, order_id, shift_id,
+              reason, created_by, approved_by, created_at
+            ) VALUES (?, ?, 'items', ?, ?, ?, ?, ?, ?, ?)
+          `).run(
+            uuidv4(),
+            verifiedPartnerId,
+            totals.total,
+            orderId,
+            input.shift_id,
+            `أوردر على حساب الشريك #${dailyNumber}`,
+            input.user_id,
+            verifiedPartnerId,
+            nowIso
+          );
+        }
+      } else if (input.payments && input.payments.length > 0) {
         const insertPayment = db.prepare(`
           INSERT INTO payments (
             id, order_id, method, amount, received, change_amount, shift_id, idempotency_key, payment_type, created_at

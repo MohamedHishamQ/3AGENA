@@ -72,6 +72,8 @@ export function LoginScreen({ onLoginSuccess, lockedUser, onUnlock }: LoginScree
         return { label: 'المالك', bg: 'bg-[#B21F24] text-white' };
       case 'manager':
         return { label: 'مدير', bg: 'bg-[#71330F] text-white' };
+      case 'partner':
+        return { label: 'شريك', bg: 'bg-blue-700 text-white' };
       case 'cashier':
       default:
         return { label: 'كاشير', bg: 'bg-[#FFC20E] text-[#B21F24]' };

@@ -10,7 +10,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 export interface SafeUser {
   id: string;
   name: string;
-  role: 'owner' | 'manager' | 'cashier';
+  role: 'owner' | 'manager' | 'cashier' | 'partner';
   active: number;
   max_discount_percent: number;
   created_at: string;
@@ -459,6 +459,39 @@ const api = {
     recordTransfer: (userId: string, data: any): Promise<{ success: boolean; transferId?: string }> =>
       ipcRenderer.invoke('finance:recordTransfer', userId, data),
     listExpenses: (filter?: any): Promise<any[]> => ipcRenderer.invoke('finance:listExpenses', filter),
+  },
+
+  partners: {
+    list: (): Promise<Array<{ id: string; name: string; active: number; balance: number }>> =>
+      ipcRenderer.invoke('partners:list'),
+    withdraw: (
+      amountPiasters: number,
+      reason: string,
+      partnerPin: string,
+      partnerUserId?: string,
+      shiftId?: string
+    ): Promise<any> => ipcRenderer.invoke('partners:withdraw', amountPiasters, reason, partnerPin, partnerUserId, shiftId),
+    recordExpense: (
+      partnerUserId: string,
+      amountPiasters: number,
+      categoryId: string,
+      reason: string,
+      partnerPin: string
+    ): Promise<any> => ipcRenderer.invoke('partners:recordExpense', partnerUserId, amountPiasters, categoryId, reason, partnerPin),
+    statement: (partnerId?: string, from?: string, to?: string): Promise<any> =>
+      ipcRenderer.invoke('partners:statement', partnerId, from, to),
+    compare: (from?: string, to?: string): Promise<any[]> =>
+      ipcRenderer.invoke('partners:compare', from, to),
+    settle: (
+      partnerId: string,
+      period: { start: string; end: string },
+      signedName: string,
+      ownerPin: string
+    ): Promise<any> => ipcRenderer.invoke('partners:settle', partnerId, period, signedName, ownerPin),
+    reverse: (transactionId: string, reason: string): Promise<any> =>
+      ipcRenderer.invoke('partners:reverse', transactionId, reason),
+    printStatement: (partnerId: string, from?: string, to?: string): Promise<any> =>
+      ipcRenderer.invoke('partners:printStatement', partnerId, from, to),
   },
 
   on: (channel: string, callback: (...args: unknown[]) => void): (() => void) => {

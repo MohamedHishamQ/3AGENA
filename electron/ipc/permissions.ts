@@ -179,6 +179,16 @@ export const CHANNEL_ROLES: Record<string, ChannelAccess> = {
   'finance:recordIncome': ['owner', 'manager'],
   'finance:recordTransfer': ['owner', 'manager'],
   'finance:listExpenses': ['owner', 'manager'],
+
+  // Partners (Phase 4)
+  'partners:list': ['owner', 'manager', 'cashier'],
+  'partners:withdraw': ['owner', 'manager', 'cashier'],
+  'partners:recordExpense': ['owner', 'manager'],
+  'partners:statement': ['owner', 'partner'],
+  'partners:compare': ['owner'],
+  'partners:settle': ['owner'],
+  'partners:reverse': ['owner'],
+  'partners:printStatement': ['owner', 'partner'],
 };
 
 /**

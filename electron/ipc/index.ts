@@ -16,6 +16,7 @@ import { registerReportsIPC } from './reports.ipc';
 import { registerBackupIPC } from './backup.ipc';
 import { registerInventoryIPC } from './inventory.ipc';
 import { registerFinanceIPC } from './finance.ipc';
+import { registerPartnersHandlers } from './partners.ipc';
 
 export function registerAllIPC(): void {
   registerAppHandlers();
@@ -32,4 +33,5 @@ export function registerAllIPC(): void {
   registerBackupIPC();
   registerInventoryIPC();
   registerFinanceIPC();
+  registerPartnersHandlers();
 }

@@ -5,7 +5,7 @@
 export interface SafeUser {
   id: string;
   name: string;
-  role: 'owner' | 'manager' | 'cashier';
+  role: 'owner' | 'manager' | 'cashier' | 'partner';
   active: number;
   max_discount_percent: number;
   created_at: string;
@@ -236,6 +236,9 @@ export interface CreateOrderPayload {
   discount_value_piasters?: number | null;
   discount_reason?: string | null;
   approval_token?: string | null;
+  on_partner_account?: boolean;
+  partner_user_id?: string | null;
+  partner_pin?: string | null;
   note?: string | null;
   shift_id: string;
   user_id: string;
@@ -275,12 +278,12 @@ export interface ElectronAPI {
     setupOwner(name: string, pin: string): Promise<SafeUser>;
     create(
       creatorUserId: string,
-      data: { name: string; role: 'owner' | 'manager' | 'cashier'; pin: string; max_discount_percent?: number }
+      data: { name: string; role: 'owner' | 'manager' | 'cashier' | 'partner'; pin: string; max_discount_percent?: number }
     ): Promise<SafeUser>;
     update(
       editorUserId: string,
       id: string,
-      updates: { name?: string; role?: 'owner' | 'manager' | 'cashier'; pin?: string; active?: number; max_discount_percent?: number }
+      updates: { name?: string; role?: 'owner' | 'manager' | 'cashier' | 'partner'; pin?: string; active?: number; max_discount_percent?: number }
     ): Promise<{ success: boolean }>;
     delete(deleterUserId: string, id: string): Promise<{ success: boolean }>;
     changeOwnerPin(currentPin: string, newPin: string): Promise<{ success: boolean }>;
@@ -655,6 +658,33 @@ export interface ElectronAPI {
     recordIncome(userId: string, data: any): Promise<{ id?: string; success: boolean }>;
     recordTransfer(userId: string, data: any): Promise<{ success: boolean; transferId?: string }>;
     listExpenses(filter?: any): Promise<any[]>;
+  };
+  partners: {
+    list(): Promise<Array<{ id: string; name: string; active: number; balance: number }>>;
+    withdraw(
+      amountPiasters: number,
+      reason: string,
+      partnerPin: string,
+      partnerUserId?: string,
+      shiftId?: string
+    ): Promise<any>;
+    recordExpense(
+      partnerUserId: string,
+      amountPiasters: number,
+      categoryId: string,
+      reason: string,
+      partnerPin: string
+    ): Promise<any>;
+    statement(partnerId?: string, from?: string, to?: string): Promise<any>;
+    compare(from?: string, to?: string): Promise<any[]>;
+    settle(
+      partnerId: string,
+      period: { start: string; end: string },
+      signedName: string,
+      ownerPin: string
+    ): Promise<any>;
+    reverse(transactionId: string, reason: string): Promise<any>;
+    printStatement(partnerId: string, from?: string, to?: string): Promise<any>;
   };
   on(channel: string, callback: (...args: unknown[]) => void): () => void;
 }

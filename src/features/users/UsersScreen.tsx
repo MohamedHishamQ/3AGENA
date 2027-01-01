@@ -13,6 +13,7 @@ const ROLE_LABEL: Record<UserRow['role'], string> = {
   owner: 'المالك',
   manager: 'مدير',
   cashier: 'كاشير',
+  partner: 'شريك',
 };
 
 // Convert Arabic-Indic digits (٠١٢) to ASCII so Arabic keyboard layout works
@@ -25,7 +26,7 @@ const onlyDigits = (s: string): string => normalizeDigits(s).replace(/[^0-9]/g, 
 
 interface UserFormState {
   name: string;
-  role: 'manager' | 'cashier';
+  role: 'manager' | 'cashier' | 'partner';
   pin: string;
   pinConfirm: string;
   max_discount_percent: number;
@@ -304,21 +305,25 @@ export function UsersScreen({ user, onBack }: { user: SafeUser; onBack: () => vo
               </div>
               <div>
                 <label className="text-xs font-black text-[#71330F] block mb-1">الدور</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['cashier', 'manager'] as const).map((r) => (
+                <div className="grid grid-cols-3 gap-2">
+                  {(['cashier', 'manager', 'partner'] as const).map((r) => (
                     <button
                       key={r}
                       type="button"
                       onClick={() =>
-                        setForm({ ...form, role: r, max_discount_percent: r === 'manager' ? 25 : 10 })
+                        setForm({
+                          ...form,
+                          role: r,
+                          max_discount_percent: r === 'manager' ? 25 : r === 'partner' ? 0 : 10,
+                        })
                       }
-                      className={`h-11 rounded-xl font-black text-sm cursor-pointer border-2 transition-all ${
+                      className={`h-11 rounded-xl font-black text-xs cursor-pointer border-2 transition-all ${
                         form.role === r
                           ? 'bg-[#B21F24] text-white border-[#B21F24]'
                           : 'bg-[#FFF4D8] text-[#71330F] border-[#71330F]/15 hover:border-[#FFC20E]'
                       }`}
                     >
-                      {r === 'cashier' ? 'كاشير • أقصى خصم 10%' : 'مدير • أقصى خصم 25%'}
+                      {r === 'cashier' ? 'كاشير (10%)' : r === 'manager' ? 'مدير (25%)' : 'شريك (كشف فقط)'}
                     </button>
                   ))}
                 </div>

@@ -26,6 +26,7 @@ import { ReportsScreen } from '@/features/reports/ReportsScreen';
 import { SettingsScreen } from '@/features/settings/SettingsScreen';
 import { UsersScreen } from '@/features/users/UsersScreen';
 import { InventoryScreen } from '@/features/inventory/InventoryScreen';
+import { PartnersScreen } from '@/features/partners/PartnersScreen';
 import { TopBar } from '@/components/TopBar';
 import { MISSING_BRIDGE_MESSAGE } from '@/utils/bridge';
 
@@ -45,7 +46,7 @@ export function App() {
 
   const [loading, setLoading] = useState(true);
   const [hasOwner, setHasOwner] = useState<boolean | null>(null);
-  const [currentView, setCurrentView] = useState<'pos' | 'menu' | 'reports' | 'settings' | 'users' | 'inventory'>('pos');
+  const [currentView, setCurrentView] = useState<'pos' | 'menu' | 'reports' | 'settings' | 'users' | 'inventory' | 'partners'>('pos');
   const [showCashModal, setShowCashModal] = useState(false);
   const [showCloseShiftModal, setShowCloseShiftModal] = useState(false);
   const [_lastShiftSummary, setLastShiftSummary] = useState<ShiftSummaryInfo | null>(null);
@@ -176,6 +177,11 @@ export function App() {
     );
   }
 
+  // 3b. Partner role: restricted exclusively to their own Partner Statement screen
+  if (currentUser.role === 'partner') {
+    return <PartnersScreen user={currentUser} onLogout={logout} />;
+  }
+
   // 4. Authenticated: Menu Management View
   if (currentView === 'menu' && (currentUser.role === 'owner' || currentUser.role === 'manager')) {
     return (
@@ -220,6 +226,16 @@ export function App() {
   if (currentView === 'inventory' && (currentUser.role === 'owner' || currentUser.role === 'manager')) {
     return (
       <InventoryScreen
+        user={currentUser}
+        onBack={() => setCurrentView('pos')}
+      />
+    );
+  }
+
+  // 4f. Owner-only: Partners & Settlements View
+  if (currentView === 'partners' && currentUser.role === 'owner') {
+    return (
+      <PartnersScreen
         user={currentUser}
         onBack={() => setCurrentView('pos')}
       />

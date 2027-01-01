@@ -30,7 +30,7 @@ export function registerOrdersHandlers(): void {
   guardedHandle('orders:create', (_event, input: CreateOrderInput, approvalToken?: string) => {
     const session = SessionService.getSession()!;
     const token = approvalToken ?? input.approval_token ?? null;
-    let discountApproval: { approverId: string; role: 'owner' | 'manager' | 'cashier' } | null = null;
+    let discountApproval: { approverId: string; role: string } | null = null;
     if (token) {
       const allowedRoles = session.role === 'manager' ? (['owner'] as const) : (['owner', 'manager'] as const);
       const grant = SessionService.consumeApprovalToken(token, [...allowedRoles]);
@@ -123,7 +123,7 @@ export function registerOrdersHandlers(): void {
   guardedHandle('orders:update', (_event, orderId: string, input: CreateOrderInput, approvalToken?: string) => {
     const session = SessionService.getSession()!;
     let approverId: string | undefined;
-    let discountApproval: { approverId: string; role: 'owner' | 'manager' | 'cashier' } | null = null;
+    let discountApproval: { approverId: string; role: string } | null = null;
     const token = approvalToken ?? input.approval_token ?? null;
     if (isManagerRole(session.role)) {
       approverId = session.id;
