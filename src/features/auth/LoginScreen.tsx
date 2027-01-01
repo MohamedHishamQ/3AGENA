@@ -5,7 +5,6 @@
 import React, { useState, useEffect } from 'react';
 import { SafeUser } from '@/types/api';
 import { Numpad } from '@/components/Numpad';
-import { isBrowserPreviewMode } from '@/utils/browserApiFallback';
 
 interface LoginScreenProps {
   onLoginSuccess: (user: SafeUser) => void;
@@ -92,11 +91,6 @@ export function LoginScreen({ onLoginSuccess, lockedUser, onUnlock }: LoginScree
         <p className="text-sm text-[#71330F]/70">
           {lockedUser ? 'لم يتم فقدان أي بيانات من الطلب الحالي' : 'اختر المستخدم ثم أدخل الرقم السري'}
         </p>
-        {isBrowserPreviewMode() && (
-          <div className="mt-1 px-4 py-1.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold text-center">
-            وضع معاينة المتصفح (بيانات تجريبية منفصلة تماماً عن قاعدة بيانات اللابتوب) — المالك: <span className="font-mono">1234</span> • المدير: <span className="font-mono">2222</span> • الكاشير: <span className="font-mono">5678</span>
-          </div>
-        )}
       </div>
 
       {/* Main Container */}

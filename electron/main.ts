@@ -80,6 +80,22 @@ function createWindow(): void {
 }
 
 /**
+ * Enforce single application instance to prevent concurrent SQLite writes
+ * and duplicate invoice numbering.
+ */
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
+/**
  * Application startup sequence
  */
 app.whenReady().then(async () => {

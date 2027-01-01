@@ -7,7 +7,7 @@
 ## متطلبات التشغيل والتطوير (Prerequisites)
 
 - **نظام التشغيل**: Windows 10 أو 11 (64-bit)
-- **Node.js**: الإصدار 18 أو أحدث
+- **Node.js**: الإصدار 20 أو أحدث
 
 ---
 
@@ -15,13 +15,13 @@
 
 ```powershell
 # الانتقال لمجلد المشروع
-cd d:\Agina
+cd d:\3AGENA
 
-# تثبيت الحزم (إن لم تكن مثبتة)
-npm install
+# تثبيت الحزم بدقة من package-lock.json
+npm ci
 
 # تشغيل بيئة التطوير (Vite + Electron)
-npm run dev
+npm run dev:electron
 ```
 
 ---

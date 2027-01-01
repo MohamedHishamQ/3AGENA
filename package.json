@@ -63,6 +63,9 @@
   "author": "Agina",
   "license": "UNLICENSED",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
     "i18next": "^26.5.4",

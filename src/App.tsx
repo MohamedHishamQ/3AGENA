@@ -27,6 +27,7 @@ import { SettingsScreen } from '@/features/settings/SettingsScreen';
 import { UsersScreen } from '@/features/users/UsersScreen';
 import { InventoryScreen } from '@/features/inventory/InventoryScreen';
 import { TopBar } from '@/components/TopBar';
+import { MISSING_BRIDGE_MESSAGE } from '@/utils/bridge';
 
 export function App() {
   const { i18n } = useTranslation();
@@ -88,6 +89,22 @@ export function App() {
           <span className="text-3xl font-extrabold text-[#B21F24] font-['Lalezar']">ع</span>
         </div>
         <div className="mt-4 text-base font-bold text-[#B21F24]">جاري تشغيل عجينة POS...</div>
+      </div>
+    );
+  }
+
+  if (!window.api) {
+    return (
+      <div className="min-h-screen bg-[#FFF4D8] flex flex-col items-center justify-center p-6 text-[#71330F]" dir="rtl">
+        <div className="max-w-md w-full bg-white rounded-3xl shadow-xl p-8 border-2 border-[#71330F]/20 text-center space-y-4">
+          <div className="w-16 h-16 mx-auto bg-[#FFC20E] rounded-2xl flex items-center justify-center shadow border-2 border-[#71330F]">
+            <span className="text-2xl font-extrabold text-[#B21F24] font-['Lalezar']">ع</span>
+          </div>
+          <h1 className="text-xl font-black text-[#B21F24]">عجينة POS</h1>
+          <p className="text-sm font-bold text-[#71330F] leading-relaxed">
+            {MISSING_BRIDGE_MESSAGE}
+          </p>
+        </div>
       </div>
     );
   }

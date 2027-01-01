@@ -16,7 +16,7 @@ This file documents assumptions made during development where the specification 
 6. **Electron Security**:
    - `contextIsolation: true`
    - `nodeIntegration: false`
-   - `sandbox: false` (required for native `better-sqlite3` in Electron main process)
+   - `sandbox: true` (safe because `better-sqlite3` runs only in the Electron main process, so renderer sandboxing does not affect it)
    - Preload script exposes a typed, domain-partitioned API bridge (`window.api`).
 
 ## Phase D: POS & Orders Core
