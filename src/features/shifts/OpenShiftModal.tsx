@@ -1,10 +1,15 @@
 /**
- * Agina POS - Open Shift Modal / Screen
+ * Agina POS - Open Shift Modal / Screen (Denomination Counting + Handover)
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SafeUser, ShiftInfo } from '@/types/api';
-import { Numpad } from '@/components/Numpad';
+import {
+  DenominationCounter,
+  buildEmptyCounts,
+  countsToArray,
+  sumCountsPiasters,
+} from '@/components/DenominationCounter';
 
 interface OpenShiftModalProps {
   user: SafeUser;
@@ -13,28 +18,41 @@ interface OpenShiftModalProps {
 }
 
 export function OpenShiftModal({ user, onShiftOpened, onCancel }: OpenShiftModalProps) {
-  const [amountStr, setAmountStr] = useState('500'); // Default 500 EGP
+  const [counts, setCounts] = useState<Record<number, number>>(() => buildEmptyCounts());
   const [notes, setNotes] = useState('');
+  const [lastHandover, setLastHandover] = useState<{
+    shift_id: string;
+    closed_at: string | null;
+    closing_counted_total: number;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const quickAmounts = [0, 200, 300, 500, 1000];
+  useEffect(() => {
+    if (window.api) {
+      window.api.shifts
+        .getLastClosedHandover()
+        .then((res) => setLastHandover(res))
+        .catch(() => {});
+    }
+  }, []);
+
+  const totalPiasters = sumCountsPiasters(counts);
+  const totalEgp = (totalPiasters / 100).toLocaleString('ar-EG', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
 
   const handleOpenShift = async () => {
-    const egp = parseFloat(amountStr) || 0;
-    if (egp < 0) {
-      setError('لا يمكن إدخال قيمة سالبة');
-      return;
-    }
-
-    const piasters = Math.round(egp * 100);
-
     setLoading(true);
     setError(null);
 
     try {
       if (window.api) {
-        const shift = await window.api.shifts.open(user.id, piasters, notes.trim());
+        const shift = await window.api.shifts.open(
+          countsToArray(counts),
+          notes.trim() || undefined
+        );
         onShiftOpened(shift);
       }
     } catch (err: unknown) {
@@ -45,7 +63,7 @@ export function OpenShiftModal({ user, onShiftOpened, onCancel }: OpenShiftModal
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 select-none" dir="rtl">
-      <div className="bg-white rounded-3xl shadow-2xl p-6 w-full max-w-xl border-3 border-[#71330F]/20">
+      <div className="bg-white rounded-3xl shadow-2xl p-6 w-full max-w-3xl border-3 border-[#71330F]/20 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between border-b border-[#71330F]/10 pb-4 mb-4">
           <div>
             <h2 className="text-2xl font-black text-[#B21F24]">فتح وردية جديدة</h2>
@@ -54,9 +72,22 @@ export function OpenShiftModal({ user, onShiftOpened, onCancel }: OpenShiftModal
             </p>
           </div>
           <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-[#FFC20E] text-[#B21F24]">
-            درج الكاشير
+            عدّ العهدة الافتتاحية بالفئات
           </span>
         </div>
+
+        {lastHandover && (
+          <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold flex items-center justify-between">
+            <span>
+              اقتراح الاستلام (آخر وردية مقفولة):{' '}
+              {(lastHandover.closing_counted_total / 100).toLocaleString('ar-EG', {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 2,
+              })}{' '}
+              ج.م
+            </span>
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-[#C62828] text-sm font-bold">
@@ -64,72 +95,43 @@ export function OpenShiftModal({ user, onShiftOpened, onCancel }: OpenShiftModal
           </div>
         )}
 
-        <div className="flex flex-col md:flex-row gap-6">
-          {/* Left inputs */}
-          <div className="flex-1 space-y-4">
-            <div>
-              <label className="block text-sm font-bold text-[#71330F] mb-1">
-                النقدية الافتتاحية (بالجنيه المصري) <span className="text-[#C62828]">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  readOnly
-                  value={amountStr}
-                  className="w-full h-14 px-4 pr-12 rounded-2xl bg-cream border-2 border-[#71330F]/20 text-2xl font-black text-[#B21F24] text-center"
-                />
-                <span className="absolute left-4 top-4 text-sm font-bold text-[#71330F]/60">ج.م</span>
-              </div>
-            </div>
+        <div className="space-y-4">
+          <DenominationCounter counts={counts} onChange={setCounts} />
 
-            {/* Quick Amount Buttons */}
-            <div>
-              <span className="text-xs font-bold text-[#71330F]/60 mb-2 block">مبالغ سريعة:</span>
-              <div className="grid grid-cols-3 gap-2">
-                {quickAmounts.map((amt) => (
-                  <button
-                    key={amt}
-                    type="button"
-                    onClick={() => setAmountStr(amt.toString())}
-                    className="h-11 rounded-xl bg-cream hover:bg-[#FFC20E]/40 border border-[#71330F]/20 font-bold text-sm text-[#B21F24] active:scale-95 transition-all cursor-pointer"
-                  >
-                    {amt} ج.م
-                  </button>
-                ))}
-              </div>
-            </div>
+          <div className="bg-[#FFF4D8] rounded-2xl p-4 border border-[#71330F]/15 flex items-center justify-between">
+            <span className="font-bold text-sm text-[#71330F]">إجمالي العهدة الافتتاحية المعدودة:</span>
+            <span className="font-black text-2xl text-[#B21F24]">{totalEgp} ج.م</span>
+          </div>
 
-            <div>
-              <label className="block text-sm font-bold text-[#71330F] mb-1">ملاحظات (اختياري)</label>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="أية ملاحظات حول العهدة أو بداية العمل..."
-                className="w-full h-20 p-3 rounded-xl border-2 border-[#71330F]/20 text-sm outline-none resize-none focus:border-[#FFC20E]"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-bold text-[#71330F] mb-1">ملاحظات (اختياري)</label>
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="أية ملاحظات حول العهدة أو بداية العمل..."
+              className="w-full h-11 px-3 rounded-xl border-2 border-[#71330F]/20 text-sm outline-none focus:border-[#FFC20E]"
+            />
+          </div>
 
+          <div className="flex gap-3 pt-2">
             {onCancel && (
               <button
                 type="button"
                 onClick={onCancel}
-                className="w-full py-2.5 rounded-xl border border-[#71330F]/20 text-sm font-bold text-[#71330F]/70 hover:bg-gray-50"
+                className="flex-1 h-12 rounded-2xl border-2 border-[#71330F]/20 text-sm font-bold text-[#71330F]/80 hover:bg-gray-50 cursor-pointer"
               >
                 إلغاء وتسجيل الخروج
               </button>
             )}
-          </div>
-
-          {/* Right: Numpad */}
-          <div className="flex justify-center">
-            <Numpad
-              value={amountStr}
-              onChange={setAmountStr}
-              onSubmit={handleOpenShift}
-              submitLabel={loading ? 'جاري الفتح...' : 'تأكيد فتح الوردية'}
-              submitDisabled={loading}
-              showDecimal={true}
-            />
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleOpenShift}
+              className="flex-[2] h-12 rounded-2xl bg-[#B21F24] text-white font-black text-base hover:brightness-110 disabled:opacity-50 cursor-pointer"
+            >
+              {loading ? 'جاري الفتح...' : 'تأكيد فتح الوردية'}
+            </button>
           </div>
         </div>
       </div>

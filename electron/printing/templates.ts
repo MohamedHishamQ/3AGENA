@@ -8,7 +8,19 @@
 
 import { esc, escMoney, formatMoney } from './digits';
 
-export type PrintDocType = 'receipt' | 'kitchen' | 'delivery_slip' | 'shift_report' | 'test';
+export type PrintDocType =
+  | 'receipt'
+  | 'kitchen'
+  | 'delivery_slip'
+  | 'shift_report'
+  | 'test'
+  | 'drawer_slip'
+  | 'expense_voucher'
+  | 'safe_drop_slip'
+  | 'cancel_slip'
+  | 'edit_slip'
+  | 'partner_statement'
+  | 'courier_report';
 
 export interface RestaurantInfo {
   name: string;
@@ -308,6 +320,32 @@ export function renderShiftReportHtml(d: {
     </table>
     <div class="rule"></div>
     <div class="center muted" style="font-size:10px">عجينة POS • ${esc(new Date().toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' }))}</div>
+  </body></html>`;
+}
+
+/**
+ * ========================== Drawer Slip (No-Sale Open) ==========================
+ */
+export interface DrawerSlipData {
+  opened_at: string;
+  cashier_name: string;
+  approver_name: string;
+  reason: string;
+}
+
+export function renderDrawerSlipHtml(d: DrawerSlipData): string {
+  return `<!DOCTYPE html>
+  <html dir="rtl" lang="ar"><head><meta charset="utf-8" />${baseCss()}</head>
+  <body>
+    <div class="center huge">بون فتح درج بدون بيع</div>
+    <div class="rule"></div>
+    <table style="font-size:12px">
+      <tr><td>الوقت</td><td>${esc(d.opened_at)}</td></tr>
+      <tr><td>الكاشير</td><td>${esc(d.cashier_name)}</td></tr>
+      <tr><td>الموافق (المالك)</td><td>${esc(d.approver_name)}</td></tr>
+      <tr><td>السبب</td><td>${esc(d.reason)}</td></tr>
+    </table>
+    <div class="rule"></div>
   </body></html>`;
 }
 

@@ -5,11 +5,16 @@
 import { ipcMain, dialog } from 'electron';
 import fs from 'fs';
 import { ReportService, ReportFilter } from '../services/report.service';
+import { ShiftService } from '../services/shift.service';
+import { PrintService } from '../printing/print.service';
+import { buildShiftReportData } from '../printing/documents';
 import { logger } from '../services/logger';
-import { requireManagerOrOwner } from './auth-guard';
+import { requireManagerOrOwner, requireOwner } from './auth-guard';
 
 export function registerReportsIPC(): void {
   const reportService = new ReportService();
+  const shiftService = new ShiftService();
+  const printService = new PrintService();
 
   ipcMain.handle('reports:getSalesSummary', (_event, filter?: ReportFilter) => {
     requireManagerOrOwner();
@@ -39,6 +44,13 @@ export function registerReportsIPC(): void {
   ipcMain.handle('reports:getShiftHistory', (_event, limit?: number) => {
     requireManagerOrOwner();
     return reportService.getShiftHistory(limit);
+  });
+
+  ipcMain.handle('reports:printShiftReport', (_event, shiftId: string) => {
+    requireOwner();
+    const summary = shiftService.getShiftSummary(shiftId) as unknown as Record<string, unknown>;
+    const data = buildShiftReportData(summary);
+    return printService.enqueue('shift_report', null, data);
   });
 
   ipcMain.handle('reports:exportCsv', async (_event, filter?: ReportFilter) => {

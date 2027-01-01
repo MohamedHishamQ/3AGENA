@@ -627,6 +627,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ user: _user, onBac
                     <th className="py-3 text-center">المعدود فعلياً</th>
                     <th className="py-3 text-center">الفرق (عجز/زيادة)</th>
                     <th className="py-3 text-left pl-3">إجمالي المبيعات</th>
+                    <th className="py-3 text-center">تقرير Z</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#71330F]/10">
@@ -673,6 +674,17 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ user: _user, onBac
                         </td>
                         <td className="py-3 text-left pl-3 font-black text-sm text-[#B21F24]">
                           {formatPiasters(s.totalSales)}
+                        </td>
+                        <td className="py-3 text-center">
+                          {s.status === 'closed' && (
+                            <button
+                              type="button"
+                              onClick={() => window.api?.reports.printShiftReport(s.id)}
+                              className="px-2.5 py-1 rounded-lg bg-[#FFF4D8] border border-[#71330F]/20 text-xs font-bold text-[#B21F24] hover:bg-[#FFC20E]/40 cursor-pointer"
+                            >
+                              طباعة Z
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );

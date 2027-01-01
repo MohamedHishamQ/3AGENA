@@ -179,8 +179,20 @@ const api = {
 
   shifts: {
     getCurrent: (): Promise<ShiftInfo | null> => ipcRenderer.invoke('shifts:getCurrent'),
-    open: (userId: string, openingCashPiasters: number, notes?: string): Promise<ShiftInfo> =>
-      ipcRenderer.invoke('shifts:open', userId, openingCashPiasters, notes),
+    getLastClosedHandover: (): Promise<{ shift_id: string; closed_at: string | null; closing_counted_total: number } | null> =>
+      ipcRenderer.invoke('shifts:getLastClosedHandover'),
+    getCashierView: (shiftId: string): Promise<{
+      shift_id: string;
+      opened_at: string;
+      cashier_name: string;
+      orders_count: number;
+      held_count: number;
+      allowed_denominations: number[];
+    }> => ipcRenderer.invoke('shifts:getCashierView', shiftId),
+    open: (
+      denominations: Array<{ denomination_piasters: number; qty: number }>,
+      notes?: string
+    ): Promise<ShiftInfo> => ipcRenderer.invoke('shifts:open', denominations, notes),
     addCashMovement: (
       shiftId: string,
       userId: string,
@@ -195,11 +207,17 @@ const api = {
       ipcRenderer.invoke('shifts:getSummary', shiftId),
     close: (
       shiftId: string,
-      userId: string,
-      countedCashPiasters: number,
+      denominations: Array<{ denomination_piasters: number; qty: number }>,
       notes?: string
-    ): Promise<ShiftSummaryInfo> =>
-      ipcRenderer.invoke('shifts:close', shiftId, userId, countedCashPiasters, notes),
+    ): Promise<{
+      shift_id: string;
+      closed_at: string | null;
+      closing_counted_total: number;
+      status: 'closed';
+      message: string;
+    }> => ipcRenderer.invoke('shifts:close', shiftId, denominations, notes),
+    reopen: (shiftId: string, reason: string): Promise<ShiftInfo> =>
+      ipcRenderer.invoke('shifts:reopen', shiftId, reason),
   },
 
   menu: {
@@ -336,7 +354,8 @@ const api = {
     failedCount: (): Promise<number> => ipcRenderer.invoke('print:failedCount'),
     retryJob: (jobId: string): Promise<{ success: boolean; error?: string | null; errorAr?: string | null }> =>
       ipcRenderer.invoke('print:retryJob', jobId),
-    openCashDrawer: (): Promise<void> => ipcRenderer.invoke('print:openCashDrawer'),
+    openCashDrawer: (reason: string, approvalToken?: string): Promise<any> =>
+      ipcRenderer.invoke('print:openCashDrawer', reason, approvalToken),
     reprintReceipt: (orderId: string): Promise<any> => ipcRenderer.invoke('print:reprintReceipt', orderId),
     reprintLastReceipt: (): Promise<any> => ipcRenderer.invoke('print:reprintLastReceipt'),
     enqueueShiftReport: (shiftId: string): Promise<any> => ipcRenderer.invoke('print:enqueueShiftReport', shiftId),
@@ -384,6 +403,8 @@ const api = {
     getShiftHistory: (limit?: number): Promise<any[]> => ipcRenderer.invoke('reports:getShiftHistory', limit),
     exportCsv: (filter?: any): Promise<{ success: boolean; filePath?: string; error?: string; canceled?: boolean }> =>
       ipcRenderer.invoke('reports:exportCsv', filter),
+    printShiftReport: (shiftId: string): Promise<unknown> =>
+      ipcRenderer.invoke('reports:printShiftReport', shiftId),
   },
 
   backup: {

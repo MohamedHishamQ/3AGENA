@@ -13,6 +13,7 @@ export interface OrderDiscount {
   type: 'percent' | 'fixed';
   value: number; // percent (0-100) or fixed piasters
   reason: string;
+  approvalToken?: string;
 }
 
 interface DiscountModalProps {
@@ -64,14 +65,14 @@ export function DiscountModal({ user, subtotalPiasters, initial, onApply, onClos
     return '';
   }, [parsedValue]);
 
-  const authenticateManager = async () => {
-    if (!selectedManager || !window.api) return false;
+  const authenticateManager = async (): Promise<string | null> => {
+    if (!selectedManager || !window.api) return null;
     const res = await window.api.users.authenticate(selectedManager.id, managerPin, 'approval');
     if (!res.success || !res.user || !res.approvalToken) {
       setPinError(res.error || 'رقم سري خاطئ للمدير');
-      return false;
+      return null;
     }
-    return true;
+    return res.approvalToken;
   };
 
   const handleApply = async () => {
@@ -88,8 +89,8 @@ export function DiscountModal({ user, subtotalPiasters, initial, onApply, onClos
       setError('الخصم أكبر من قيمة الطلب');
       return;
     }
-    if (!reason.trim()) {
-      setError('سبب الخصم مطلوب (للتوثيق)');
+    if (reason.trim().length < 5) {
+      setError('سبب الخصم إجباري (٥ حروف على الأقل)');
       return;
     }
     if (needsManagerApproval) {
@@ -101,9 +102,9 @@ export function DiscountModal({ user, subtotalPiasters, initial, onApply, onClos
 
   const handleManagerConfirm = async () => {
     setPinError(null);
-    const ok = await authenticateManager();
-    if (ok) {
-      onApply({ type, value: discountValue, reason: reason.trim() });
+    const token = await authenticateManager();
+    if (token) {
+      onApply({ type, value: discountValue, reason: reason.trim(), approvalToken: token });
     }
   };
 

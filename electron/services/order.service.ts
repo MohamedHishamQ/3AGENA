@@ -85,7 +85,11 @@ export interface CreateOrderInput {
   driver_id?: string | null;
   discount_type?: 'percent' | 'fixed' | null;
   discount_value?: number | null;
+  discount_percent_bp?: number | null;
+  discount_value_piasters?: number | null;
   discount_reason?: string | null;
+  discount_approval?: { approverId: string; role: 'owner' | 'manager' | 'cashier' } | null;
+  approval_token?: string | null;
   note?: string | null;
   shift_id: string;
   user_id: string;
@@ -145,6 +149,134 @@ export class OrderService {
       service_charge_dine_in_only: defaults.service_charge_dine_in_only,
       rounding_rule: defaults.rounding_rule,
     });
+  }
+
+  /**
+   * Single authoritative backend discount validator (called by createOrder and updateOrder).
+   */
+  validateDiscount(params: {
+    actor: { id: string; role: string; max_discount_percent: number };
+    subtotal: number;
+    percentBp?: number | null;
+    amountPiasters?: number | null;
+    reason?: string | null;
+    approval?: { approverId: string; role: string } | null;
+  }): {
+    hasDiscount: boolean;
+    discountType: 'percent' | 'fixed' | null;
+    percentBp: number | null;
+    valuePiasters: number | null;
+    discountAmount: number;
+    approvedBy: string | null;
+    reason: string | null;
+  } {
+    const { actor, subtotal, percentBp, amountPiasters, reason, approval } = params;
+    const rawPercentBp = percentBp != null ? Math.round(percentBp) : 0;
+    const rawAmountPiasters = amountPiasters != null ? Math.round(amountPiasters) : 0;
+
+    if (rawPercentBp < 0 || rawAmountPiasters < 0) {
+      throw new Error('قيمة الخصم لا يمكن أن تكون سالبة');
+    }
+
+    if (rawPercentBp === 0 && rawAmountPiasters === 0) {
+      return {
+        hasDiscount: false,
+        discountType: null,
+        percentBp: null,
+        valuePiasters: null,
+        discountAmount: 0,
+        approvedBy: null,
+        reason: null,
+      };
+    }
+
+    const trimmedReason = (reason || '').trim();
+    if (trimmedReason.length < 5) {
+      throw new Error('سبب الخصم إجباري (٥ حروف على الأقل)');
+    }
+
+    let discountAmount = 0;
+    let discountType: 'percent' | 'fixed' = 'fixed';
+    let finalPercentBp: number | null = null;
+    let finalValuePiasters: number | null = null;
+
+    if (rawPercentBp > 0) {
+      if (rawPercentBp > 10000) {
+        throw new Error('الخصم أكبر من قيمة الطلب');
+      }
+      discountType = 'percent';
+      finalPercentBp = rawPercentBp;
+      discountAmount = Math.round((subtotal * rawPercentBp) / 10000);
+      finalValuePiasters = discountAmount;
+    } else {
+      discountType = 'fixed';
+      discountAmount = rawAmountPiasters;
+      finalValuePiasters = discountAmount;
+      finalPercentBp = subtotal > 0 ? Math.round((discountAmount * 10000) / subtotal) : 0;
+    }
+
+    if (discountAmount > subtotal) {
+      throw new Error('الخصم أكبر من قيمة الطلب');
+    }
+
+    const actorMaxBp = Math.round((actor.max_discount_percent ?? 0) * 100);
+    const effectivePercentBp = finalPercentBp ?? 0;
+    let approvedBy: string | null = null;
+
+    if (actor.role === 'cashier') {
+      if (effectivePercentBp > actorMaxBp) {
+        if (!approval || !['owner', 'manager'].includes(approval.role)) {
+          throw new Error('الخصم أكبر من الحد المسموح لك — مطلوب موافقة مدير أو مالك');
+        }
+        if (approval.approverId === actor.id) {
+          throw new Error('لا يمكن الموافقة على خصم لنفسك');
+        }
+        approvedBy = approval.approverId;
+      }
+    } else if (actor.role === 'manager') {
+      if (effectivePercentBp > actorMaxBp) {
+        if (!approval || approval.role !== 'owner') {
+          throw new Error('الخصم أكبر من حد المدير — مطلوب موافقة المالك');
+        }
+        if (approval.approverId === actor.id) {
+          throw new Error('لا يمكن الموافقة على خصم لنفسك');
+        }
+        approvedBy = approval.approverId;
+      }
+    } else if (actor.role === 'owner') {
+      approvedBy = approval?.approverId ?? null;
+    } else {
+      throw new Error('دور المستخدم غير مصرح له بإجراء خصم');
+    }
+
+    return {
+      hasDiscount: true,
+      discountType,
+      percentBp: finalPercentBp,
+      valuePiasters: finalValuePiasters,
+      discountAmount,
+      approvedBy,
+      reason: trimmedReason,
+    };
+  }
+
+  private resolveDiscountInputs(input: CreateOrderInput): {
+    percentBp: number | null;
+    amountPiasters: number | null;
+  } {
+    if (input.discount_percent_bp != null && input.discount_percent_bp > 0) {
+      return { percentBp: Math.round(input.discount_percent_bp), amountPiasters: null };
+    }
+    if (input.discount_value_piasters != null && input.discount_value_piasters > 0) {
+      return { percentBp: null, amountPiasters: Math.round(input.discount_value_piasters) };
+    }
+    if (input.discount_type === 'percent' && input.discount_value && input.discount_value > 0) {
+      return { percentBp: Math.round(input.discount_value * 100), amountPiasters: null };
+    }
+    if (input.discount_type === 'fixed' && input.discount_value && input.discount_value > 0) {
+      return { percentBp: null, amountPiasters: Math.round(input.discount_value) };
+    }
+    return { percentBp: null, amountPiasters: null };
   }
 
   /**
@@ -345,12 +477,36 @@ export class OrderService {
       }
     }
 
+    // Validate discount in backend before creating order
+    const rawSubtotal = input.lines.reduce((sum, line) => {
+      const mods = (line.modifiers || []).reduce((m, x) => m + (x.price_delta_snapshot || 0), 0);
+      return sum + (line.unit_price_snapshot + mods) * line.qty;
+    }, 0);
+    const actorRow = db
+      .prepare('SELECT id, role, max_discount_percent FROM users WHERE id = ?')
+      .get(input.user_id) as { id: string; role: string; max_discount_percent: number } | undefined;
+    if (!actorRow) {
+      throw new Error('المستخدم غير موجود');
+    }
+    const { percentBp, amountPiasters } = this.resolveDiscountInputs(input);
+    const validatedDiscount = this.validateDiscount({
+      actor: actorRow,
+      subtotal: rawSubtotal,
+      percentBp,
+      amountPiasters,
+      reason: input.discount_reason,
+      approval: input.discount_approval,
+    });
+
     // Calculate totals with pricing defaults from settings
     const totals = this.calculateTotals({
       lines: input.lines,
       type: input.type,
-      discount_type: input.discount_type,
-      discount_value: input.discount_value,
+      discount_type: validatedDiscount.discountType,
+      discount_value:
+        validatedDiscount.discountType === 'percent' && validatedDiscount.percentBp != null
+          ? validatedDiscount.percentBp / 100
+          : validatedDiscount.valuePiasters,
       delivery_fee: deliveryFee,
       tax_enabled: defaults.tax_enabled,
       tax_percent: defaults.tax_percent,
@@ -362,13 +518,14 @@ export class OrderService {
     });
 
     const createTransaction = db.transaction(() => {
-      // 1. Insert order record
+      // 1. Insert order record (do NOT write legacy discount_value)
       db.prepare(`
         INSERT INTO orders (
           id, branch_id, daily_number, source, type, status, kitchen_status,
           table_id, customer_id, customer_name, customer_phone,
           delivery_address, delivery_area, delivery_fee, driver_id,
-          subtotal, discount_type, discount_value, discount_amount, discount_reason,
+          subtotal, discount_type, discount_value, discount_percent_bp, discount_value_piasters,
+          discount_amount, discount_reason, discount_approved_by,
           service_charge, tax, total, note, shift_id, created_shift_id, user_id,
           idempotency_key, held_at, stock_deducted,
           created_at, updated_at, paid_at
@@ -376,7 +533,8 @@ export class OrderService {
           ?, ?, ?, 'pos', ?, ?, ?,
           ?, ?, ?, ?,
           ?, ?, ?, ?,
-          ?, ?, ?, ?, ?,
+          ?, ?, NULL, ?, ?,
+          ?, ?, ?,
           ?, ?, ?, ?, ?, ?, ?,
           ?, ?, 0,
           datetime('now'), datetime('now'), ?
@@ -397,10 +555,12 @@ export class OrderService {
         totals.delivery_fee,
         input.driver_id || null,
         totals.subtotal,
-        input.discount_type || null,
-        input.discount_value || null,
-        totals.discount_amount,
-        input.discount_reason || null,
+        validatedDiscount.discountType,
+        validatedDiscount.percentBp,
+        validatedDiscount.valuePiasters,
+        validatedDiscount.discountAmount,
+        validatedDiscount.reason,
+        validatedDiscount.approvedBy,
         totals.service_charge,
         totals.tax,
         totals.total,
@@ -412,6 +572,15 @@ export class OrderService {
         orderStatus === 'held' ? new Date().toISOString() : null,
         orderStatus === 'paid' ? new Date().toISOString() : null
       );
+
+      if (validatedDiscount.hasDiscount) {
+        this.audit.log(input.user_id, 'applied_discount', 'orders', orderId, {
+          percent_bp: validatedDiscount.percentBp,
+          amount_piasters: validatedDiscount.discountAmount,
+          reason: validatedDiscount.reason,
+          approved_by: validatedDiscount.approvedBy,
+        });
+      }
 
       // 2. Insert order lines & modifiers
       const insertLine = db.prepare(`
@@ -587,11 +756,34 @@ export class OrderService {
       }
     }
 
+    const rawSubtotal = input.lines.reduce((sum, line) => {
+      const mods = (line.modifiers || []).reduce((m, x) => m + (x.price_delta_snapshot || 0), 0);
+      return sum + (line.unit_price_snapshot + mods) * line.qty;
+    }, 0);
+    const actorRow = db
+      .prepare('SELECT id, role, max_discount_percent FROM users WHERE id = ?')
+      .get(input.user_id) as { id: string; role: string; max_discount_percent: number } | undefined;
+    if (!actorRow) {
+      throw new Error('المستخدم غير موجود');
+    }
+    const { percentBp, amountPiasters } = this.resolveDiscountInputs(input);
+    const validatedDiscount = this.validateDiscount({
+      actor: actorRow,
+      subtotal: rawSubtotal,
+      percentBp,
+      amountPiasters,
+      reason: input.discount_reason,
+      approval: input.discount_approval,
+    });
+
     const totals = this.calculateTotals({
       lines: input.lines,
       type: input.type,
-      discount_type: input.discount_type,
-      discount_value: input.discount_value,
+      discount_type: validatedDiscount.discountType,
+      discount_value:
+        validatedDiscount.discountType === 'percent' && validatedDiscount.percentBp != null
+          ? validatedDiscount.percentBp / 100
+          : validatedDiscount.valuePiasters,
       delivery_fee: deliveryFee,
       tax_enabled: defaults.tax_enabled,
       tax_percent: defaults.tax_percent,
@@ -603,12 +795,13 @@ export class OrderService {
     });
 
     const updateTransaction = db.transaction(() => {
-      // 1. Update order header (status stays held unless explicitly changed)
+      // 1. Update order header (do NOT write legacy discount_value)
       db.prepare(`
         UPDATE orders SET
           type = ?, status = ?, table_id = ?, customer_id = ?, customer_name = ?, customer_phone = ?,
           delivery_address = ?, delivery_area = ?, delivery_fee = ?, driver_id = ?,
-          subtotal = ?, discount_type = ?, discount_value = ?, discount_amount = ?, discount_reason = ?,
+          subtotal = ?, discount_type = ?, discount_value = NULL, discount_percent_bp = ?, discount_value_piasters = ?,
+          discount_amount = ?, discount_reason = ?, discount_approved_by = ?,
           service_charge = ?, tax = ?, total = ?, note = ?, updated_at = datetime('now')
         WHERE id = ?
       `).run(
@@ -623,16 +816,27 @@ export class OrderService {
         totals.delivery_fee,
         input.driver_id || null,
         totals.subtotal,
-        input.discount_type || null,
-        input.discount_value || null,
-        totals.discount_amount,
-        input.discount_reason || null,
+        validatedDiscount.discountType,
+        validatedDiscount.percentBp,
+        validatedDiscount.valuePiasters,
+        validatedDiscount.discountAmount,
+        validatedDiscount.reason,
+        validatedDiscount.approvedBy,
         totals.service_charge,
         totals.tax,
         totals.total,
         input.note || null,
         orderId
       );
+
+      if (validatedDiscount.hasDiscount) {
+        this.audit.log(input.user_id, 'applied_discount', 'orders', orderId, {
+          percent_bp: validatedDiscount.percentBp,
+          amount_piasters: validatedDiscount.discountAmount,
+          reason: validatedDiscount.reason,
+          approved_by: validatedDiscount.approvedBy,
+        });
+      }
 
       // 2. Replace lines and modifiers
       db.prepare('DELETE FROM order_line_modifiers WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = ?)').run(orderId);

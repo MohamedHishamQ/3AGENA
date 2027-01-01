@@ -258,15 +258,15 @@ export function App() {
         />
       )}
 
-      {/* Modal: Close Shift / Z-Report */}
+      {/* Modal: Close Shift */}
       {showCloseShiftModal && currentShift && (
         <CloseShiftModal
           shift={currentShift}
           user={currentUser}
-          onShiftClosed={(_summary) => {
+          onShiftClosed={() => {
             setShowCloseShiftModal(false);
             setCurrentShift(null);
-            setLastShiftSummary(_summary);
+            setLastShiftSummary(null);
           }}
           onClose={() => setShowCloseShiftModal(false)}
         />

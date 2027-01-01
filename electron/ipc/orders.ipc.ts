@@ -22,9 +22,23 @@ export function registerOrdersHandlers(): void {
     return orderService.calculateTotalsWithSettings(input);
   });
 
-  ipcMain.handle('orders:create', (_event, input: CreateOrderInput) => {
+  ipcMain.handle('orders:create', (_event, input: CreateOrderInput, approvalToken?: string) => {
     const session = requireSession();
-    const res = orderService.createOrder({ ...input, user_id: session.id });
+    const token = approvalToken ?? input.approval_token ?? null;
+    let discountApproval: { approverId: string; role: 'owner' | 'manager' | 'cashier' } | null = null;
+    if (token) {
+      const allowedRoles = session.role === 'manager' ? (['owner'] as const) : (['owner', 'manager'] as const);
+      const grant = SessionService.consumeApprovalToken(token, [...allowedRoles]);
+      if (!grant || grant.approverId === session.id) {
+        throw new Error('تصريح الموافقة على الخصم غير صالح أو منتهي الصلاحية');
+      }
+      discountApproval = { approverId: grant.approverId, role: grant.role };
+    }
+    const res = orderService.createOrder({
+      ...input,
+      user_id: session.id,
+      discount_approval: discountApproval,
+    });
     if (res && !res.duplicate) {
       if (input.payments && input.payments.length > 0) {
         // Paid order: receipt + kitchen + delivery slip + optional drawer pulse
@@ -104,16 +118,25 @@ export function registerOrdersHandlers(): void {
   ipcMain.handle('orders:update', (_event, orderId: string, input: CreateOrderInput, approvalToken?: string) => {
     const session = requireSession();
     let approverId: string | undefined;
+    let discountApproval: { approverId: string; role: 'owner' | 'manager' | 'cashier' } | null = null;
+    const token = approvalToken ?? input.approval_token ?? null;
     if (isManagerRole(session.role)) {
       approverId = session.id;
-    } else if (approvalToken) {
-      const grant = SessionService.consumeApprovalToken(approvalToken, ['owner', 'manager']);
-      if (!grant) {
+    }
+    if (token) {
+      const allowedRoles = session.role === 'manager' ? (['owner'] as const) : (['owner', 'manager'] as const);
+      const grant = SessionService.consumeApprovalToken(token, [...allowedRoles]);
+      if (!grant || grant.approverId === session.id) {
         throw new Error('تصريح المدير غير صالح أو منتهي الصلاحية');
       }
       approverId = grant.approverId;
+      discountApproval = { approverId: grant.approverId, role: grant.role };
     }
-    return orderService.updateOrder(orderId, { ...input, user_id: session.id }, approverId);
+    return orderService.updateOrder(
+      orderId,
+      { ...input, user_id: session.id, discount_approval: discountApproval },
+      approverId
+    );
   });
 
   ipcMain.handle('orders:getPricingDefaults', () => {

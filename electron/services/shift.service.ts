@@ -10,6 +10,32 @@ import { getDb } from '../db/connection';
 import { AuditService } from './audit.service';
 import { logger } from './logger';
 
+export const ALLOWED_DENOMINATIONS_PIASTERS = [
+  20000, // 200 EGP
+  10000, // 100 EGP
+  5000,  // 50 EGP
+  2000,  // 20 EGP
+  1000,  // 10 EGP
+  500,   // 5 EGP
+  100,   // 1 EGP
+  50,    // 0.5 EGP
+  25,    // 0.25 EGP
+] as const;
+
+export interface DenominationCount {
+  denomination_piasters: number;
+  qty: number;
+}
+
+export interface CashierShiftView {
+  shift_id: string;
+  opened_at: string;
+  cashier_name: string;
+  orders_count: number;
+  held_count: number;
+  allowed_denominations: number[];
+}
+
 export interface Shift {
   id: string;
   user_id: string;
@@ -19,10 +45,48 @@ export interface Shift {
   opening_cash: number; // piasters
   counted_cash: number | null; // piasters
   expected_cash: number | null; // piasters
+  opening_counted_total?: number | null;
+  closing_counted_total?: number | null;
+  handover_difference?: number | null;
+  reopen_count?: number;
   notes: string | null;
   status: 'open' | 'closed';
   created_at: string;
   updated_at: string;
+}
+
+function validateAndSumDenominations(denominations: DenominationCount[]): {
+  totalPiasters: number;
+  normalized: DenominationCount[];
+} {
+  if (!Array.isArray(denominations)) {
+    throw new Error('لازم تدخل عدد الفئات النقدية');
+  }
+  const allowedSet = new Set<number>(ALLOWED_DENOMINATIONS_PIASTERS);
+  let totalPiasters = 0;
+  const normalized: DenominationCount[] = [];
+
+  for (const item of denominations) {
+    if (
+      !item ||
+      typeof item.denomination_piasters !== 'number' ||
+      !allowedSet.has(item.denomination_piasters)
+    ) {
+      throw new Error(`فئة نقدية غير مسموح بها: ${item?.denomination_piasters}`);
+    }
+    if (typeof item.qty !== 'number' || !Number.isInteger(item.qty) || item.qty < 0) {
+      throw new Error('عدد الأوراق النقدية لازم يكون رقم صحيح أكبر من أو يساوي صفر');
+    }
+    totalPiasters += item.denomination_piasters * item.qty;
+    if (item.qty > 0) {
+      normalized.push({
+        denomination_piasters: item.denomination_piasters,
+        qty: item.qty,
+      });
+    }
+  }
+
+  return { totalPiasters, normalized };
 }
 
 export interface CashMovement {
@@ -76,33 +140,128 @@ export class ShiftService {
   }
 
   /**
-   * Open a new shift for the authenticated user
+   * Get the last closed shift's counted total for cashier handover suggestion (no sales/expected leaked)
    */
-  openShift(userId: string, openingCashPiasters: number, notes?: string): Shift {
+  getLastClosedHandover(): { shift_id: string; closed_at: string | null; closing_counted_total: number } | null {
+    const db = getDb();
+    const row = db
+      .prepare(
+        `SELECT id as shift_id, closed_at, COALESCE(closing_counted_total, counted_cash) as closing_counted_total
+         FROM shifts
+         WHERE status = 'closed' AND COALESCE(closing_counted_total, counted_cash) IS NOT NULL
+         ORDER BY closed_at DESC, created_at DESC
+         LIMIT 1`
+      )
+      .get() as { shift_id: string; closed_at: string | null; closing_counted_total: number } | undefined;
+    return row || null;
+  }
+
+  /**
+   * Blind cashier view for the currently open shift (zero financial/expected totals)
+   */
+  getCashierView(shiftId: string): CashierShiftView {
+    const db = getDb();
+    const shift = db
+      .prepare(
+        `SELECT s.id, s.opened_at, u.name as cashier_name
+         FROM shifts s
+         LEFT JOIN users u ON s.user_id = u.id
+         WHERE s.id = ?`
+      )
+      .get(shiftId) as { id: string; opened_at: string; cashier_name: string | null } | undefined;
+
+    if (!shift) {
+      throw new Error('الوردية غير موجودة');
+    }
+
+    const counts = db
+      .prepare(
+        `SELECT
+           SUM(CASE WHEN status IN ('open', 'paid', 'partially_refunded', 'refunded') THEN 1 ELSE 0 END) as orders_count,
+           SUM(CASE WHEN status = 'held' THEN 1 ELSE 0 END) as held_count
+         FROM orders
+         WHERE shift_id = ? AND deleted_at IS NULL`
+      )
+      .get(shiftId) as { orders_count: number | null; held_count: number | null };
+
+    return {
+      shift_id: shift.id,
+      opened_at: shift.opened_at,
+      cashier_name: shift.cashier_name || 'كاشير',
+      orders_count: counts.orders_count || 0,
+      held_count: counts.held_count || 0,
+      allowed_denominations: [...ALLOWED_DENOMINATIONS_PIASTERS],
+    };
+  }
+
+  /**
+   * Open a new shift for the authenticated user (supports denomination array or legacy piaster amount)
+   */
+  openShift(userId: string, openingInput: DenominationCount[] | number, notes?: string): Shift {
     const db = getDb();
 
     // Enforce only one open shift rule
     const current = this.getCurrentShift();
     if (current) {
-      throw new Error('There is already an open shift. Please close it first.');
+      throw new Error('فيه وردية مفتوحة بالفعل (already an open shift). اقفلها الأول.');
     }
 
-    if (openingCashPiasters < 0) {
-      throw new Error('Opening cash amount cannot be negative');
+    let openingCashPiasters: number;
+    let normalizedCounts: DenominationCount[] = [];
+
+    if (Array.isArray(openingInput)) {
+      const parsed = validateAndSumDenominations(openingInput);
+      openingCashPiasters = parsed.totalPiasters;
+      normalizedCounts = parsed.normalized;
+    } else {
+      if (typeof openingInput !== 'number' || openingInput < 0) {
+        throw new Error('العهدة الافتتاحية لازم تكون رقم أكبر من أو يساوي صفر');
+      }
+      openingCashPiasters = Math.round(openingInput);
     }
+
+    const prevClosed = this.getLastClosedHandover();
+    const handoverDifference =
+      prevClosed !== null ? openingCashPiasters - prevClosed.closing_counted_total : null;
 
     const id = uuidv4();
     const now = new Date().toISOString();
 
-    db.prepare(`
-      INSERT INTO shifts (id, user_id, opened_at, opening_cash, notes, status, created_at, updated_at)
-      VALUES (?, ?, datetime('now'), ?, ?, 'open', datetime('now'), datetime('now'))
-    `).run(id, userId, openingCashPiasters, notes || null);
+    const tx = db.transaction(() => {
+      db.prepare(`
+        INSERT INTO shifts (
+          id, user_id, opened_at, opening_cash, opening_counted_total, handover_difference,
+          notes, status, created_at, updated_at
+        )
+        VALUES (?, ?, datetime('now'), ?, ?, ?, ?, 'open', datetime('now'), datetime('now'))
+      `).run(
+        id,
+        userId,
+        openingCashPiasters,
+        openingCashPiasters,
+        handoverDifference,
+        notes || null
+      );
 
-    this.audit.log(userId, 'shift_opened', 'shifts', id, {
-      opening_cash: openingCashPiasters,
-      notes,
+      if (normalizedCounts.length > 0) {
+        const insertCount = db.prepare(`
+          INSERT INTO shift_cash_counts (id, shift_id, kind, denomination_piasters, qty, user_id)
+          VALUES (?, ?, 'opening', ?, ?, ?)
+        `);
+        for (const item of normalizedCounts) {
+          insertCount.run(uuidv4(), id, item.denomination_piasters, item.qty, userId);
+        }
+      }
+
+      this.audit.log(userId, 'shift_opened', 'shifts', id, {
+        opening_cash: openingCashPiasters,
+        opening_counted_total: openingCashPiasters,
+        handover_difference: handoverDifference,
+        notes,
+      });
     });
+
+    tx();
 
     logger.info(`Shift opened: ${id} by user ${userId} with ${openingCashPiasters} piasters`);
 
@@ -114,6 +273,10 @@ export class ShiftService {
       opening_cash: openingCashPiasters,
       counted_cash: null,
       expected_cash: null,
+      opening_counted_total: openingCashPiasters,
+      closing_counted_total: null,
+      handover_difference: handoverDifference,
+      reopen_count: 0,
       notes: notes || null,
       status: 'open',
       created_at: now,
@@ -272,47 +435,132 @@ export class ShiftService {
   }
 
   /**
-   * Close an open shift: count cash, calculate difference, mark closed
+   * Close an open shift: validate no open orders, count denominations, calculate difference, mark closed
    */
   closeShift(
     shiftId: string,
     userId: string,
-    countedCashPiasters: number,
+    closingInput: DenominationCount[] | number,
     notes?: string
   ): ShiftSummary {
     const db = getDb();
     const summaryBefore = this.getShiftSummary(shiftId);
 
     if (summaryBefore.shift.status !== 'open') {
-      throw new Error('Shift is already closed');
+      throw new Error('الوردية مقفولة بالفعل');
+    }
+
+    // Block closing if there are any open (non-held) orders in this shift
+    const openOrders = db
+      .prepare(
+        `SELECT COUNT(*) as cnt FROM orders WHERE shift_id = ? AND status = 'open' AND deleted_at IS NULL`
+      )
+      .get(shiftId) as { cnt: number };
+    if (openOrders.cnt > 0) {
+      throw new Error(`فيه ${openOrders.cnt} أوردرات مفتوحة. حوّلها لمعلقة أو ألغيها الأول.`);
+    }
+
+    let countedCashPiasters: number;
+    let normalizedCounts: DenominationCount[] = [];
+
+    if (Array.isArray(closingInput)) {
+      const parsed = validateAndSumDenominations(closingInput);
+      countedCashPiasters = parsed.totalPiasters;
+      normalizedCounts = parsed.normalized;
+    } else {
+      if (typeof closingInput !== 'number' || closingInput < 0) {
+        throw new Error('المبلغ المعدود لازم يكون رقم أكبر من أو يساوي صفر');
+      }
+      countedCashPiasters = Math.round(closingInput);
     }
 
     const expectedCash = summaryBefore.expected_cash;
     const difference = countedCashPiasters - expectedCash;
 
-    db.prepare(`
-      UPDATE shifts 
-      SET 
-        closed_at = datetime('now'),
-        counted_cash = ?,
-        expected_cash = ?,
-        notes = COALESCE(?, notes),
-        status = 'closed',
-        updated_at = datetime('now')
-      WHERE id = ?
-    `).run(countedCashPiasters, expectedCash, notes || null, shiftId);
+    const tx = db.transaction(() => {
+      db.prepare(`
+        UPDATE shifts 
+        SET 
+          closed_at = datetime('now'),
+          counted_cash = ?,
+          closing_counted_total = ?,
+          expected_cash = ?,
+          notes = COALESCE(?, notes),
+          status = 'closed',
+          updated_at = datetime('now')
+        WHERE id = ?
+      `).run(countedCashPiasters, countedCashPiasters, expectedCash, notes || null, shiftId);
 
-    this.audit.log(userId, 'shift_closed', 'shifts', shiftId, {
-      expected_cash: expectedCash,
-      counted_cash: countedCashPiasters,
-      difference,
-      notes,
+      if (normalizedCounts.length > 0) {
+        const insertCount = db.prepare(`
+          INSERT INTO shift_cash_counts (id, shift_id, kind, denomination_piasters, qty, user_id)
+          VALUES (?, ?, 'closing', ?, ?, ?)
+        `);
+        for (const item of normalizedCounts) {
+          insertCount.run(uuidv4(), shiftId, item.denomination_piasters, item.qty, userId);
+        }
+      }
+
+      this.audit.log(userId, 'shift_closed', 'shifts', shiftId, {
+        expected_cash: expectedCash,
+        counted_cash: countedCashPiasters,
+        closing_counted_total: countedCashPiasters,
+        difference,
+        notes,
+      });
     });
+
+    tx();
 
     logger.info(
       `Shift closed: ${shiftId} by user ${userId}. Counted: ${countedCashPiasters}, Expected: ${expectedCash}, Diff: ${difference}`
     );
 
     return this.getShiftSummary(shiftId);
+  }
+
+  /**
+   * Reopen a closed shift (Owner only, max 3 times, requires reason)
+   */
+  reopenShift(shiftId: string, ownerId: string, reason: string): Shift {
+    const db = getDb();
+
+    if (!reason || reason.trim().length < 5) {
+      throw new Error('لازم تكتب سبب إعادة فتح الوردية (٥ حروف على الأقل)');
+    }
+
+    const currentOpen = this.getCurrentShift();
+    if (currentOpen && currentOpen.id !== shiftId) {
+      throw new Error('فيه وردية تانية مفتوحة حالياً. اقفلها الأول قبل إعادة الفتح.');
+    }
+
+    const shift = db.prepare('SELECT * FROM shifts WHERE id = ?').get(shiftId) as Shift | undefined;
+    if (!shift) {
+      throw new Error('الوردية غير موجودة');
+    }
+    if (shift.status !== 'closed') {
+      throw new Error('الوردية مفتوحة بالفعل');
+    }
+    const reopenCount = shift.reopen_count ?? 0;
+    if (reopenCount >= 3) {
+      throw new Error('تم الوصول للحد الأقصى لإعادة فتح الوردية (٣ مرات)');
+    }
+
+    const tx = db.transaction(() => {
+      db.prepare(`
+        UPDATE shifts
+        SET status = 'open', closed_at = NULL, reopen_count = reopen_count + 1, updated_at = datetime('now')
+        WHERE id = ?
+      `).run(shiftId);
+
+      this.audit.log(ownerId, 'shift_reopened', 'shifts', shiftId, {
+        reason: reason.trim(),
+        reopen_count: reopenCount + 1,
+      });
+    });
+
+    tx();
+
+    return db.prepare('SELECT * FROM shifts WHERE id = ?').get(shiftId) as Shift;
   }
 }

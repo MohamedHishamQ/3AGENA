@@ -227,7 +227,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ user: _user, onB
   const handleOpenDrawer = async () => {
     if (!(window.api as any)?.print?.openCashDrawer) return;
     try {
-      await (window.api as any).print.openCashDrawer();
+      await (window.api as any).print.openCashDrawer('اختبار فتح الدرج من الإعدادات');
       showToast('✓ تم إرسال إشارة فتح درج الكاشير');
     } catch (err: any) {
       showToast(`فشل فتح الدرج: ${err.message}`);

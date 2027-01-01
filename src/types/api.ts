@@ -232,7 +232,10 @@ export interface CreateOrderPayload {
   driver_id?: string | null;
   discount_type?: 'percent' | 'fixed' | null;
   discount_value?: number | null;
+  discount_percent_bp?: number | null;
+  discount_value_piasters?: number | null;
   discount_reason?: string | null;
+  approval_token?: string | null;
   note?: string | null;
   shift_id: string;
   user_id: string;
@@ -281,7 +284,19 @@ export interface ElectronAPI {
   };
   shifts: {
     getCurrent(): Promise<ShiftInfo | null>;
-    open(userId: string, openingCashPiasters: number, notes?: string): Promise<ShiftInfo>;
+    getLastClosedHandover(): Promise<{ shift_id: string; closed_at: string | null; closing_counted_total: number } | null>;
+    getCashierView(shiftId: string): Promise<{
+      shift_id: string;
+      opened_at: string;
+      cashier_name: string;
+      orders_count: number;
+      held_count: number;
+      allowed_denominations: number[];
+    }>;
+    open(
+      denominations: Array<{ denomination_piasters: number; qty: number }>,
+      notes?: string
+    ): Promise<ShiftInfo>;
     addCashMovement(
       shiftId: string,
       userId: string,
@@ -293,10 +308,16 @@ export interface ElectronAPI {
     getSummary(shiftId: string): Promise<ShiftSummaryInfo>;
     close(
       shiftId: string,
-      userId: string,
-      countedCashPiasters: number,
+      denominations: Array<{ denomination_piasters: number; qty: number }>,
       notes?: string
-    ): Promise<ShiftSummaryInfo>;
+    ): Promise<{
+      shift_id: string;
+      closed_at: string | null;
+      closing_counted_total: number;
+      status: 'closed';
+      message: string;
+    }>;
+    reopen(shiftId: string, reason: string): Promise<ShiftInfo>;
   };
   menu: {
     getCategories(activeOnly?: boolean): Promise<CategoryInfo[]>;
@@ -455,7 +476,7 @@ export interface ElectronAPI {
     listJobs(limit?: number): Promise<unknown[]>;
     failedCount(): Promise<number>;
     retryJob(jobId: string): Promise<{ success: boolean; error?: string | null; errorAr?: string | null }>;
-    openCashDrawer(): Promise<void>;
+    openCashDrawer(reason: string, approvalToken?: string): Promise<any>;
     reprintReceipt(orderId: string): Promise<unknown>;
     reprintLastReceipt(): Promise<unknown>;
     enqueueShiftReport(shiftId: string): Promise<unknown>;
@@ -578,6 +599,7 @@ export interface ElectronAPI {
       totalSales: number;
     }>>;
     exportCsv(filter?: any): Promise<{ success: boolean; filePath?: string; error?: string; canceled?: boolean }>;
+    printShiftReport(shiftId: string): Promise<unknown>;
   };
   backup: {
     create(customDir?: string): Promise<{ success: boolean; filePath?: string; sizeBytes?: number; error?: string }>;

@@ -28,6 +28,7 @@ import {
   renderDeliverySlipHtml,
   renderShiftReportHtml,
   renderTestHtml,
+  renderDrawerSlipHtml,
   ReceiptData,
   RestaurantInfo,
 } from './templates';
@@ -525,10 +526,12 @@ export class PrintService {
         return renderDeliverySlipHtml(data as never);
       case 'shift_report':
         return renderShiftReportHtml(data as never);
+      case 'drawer_slip':
+        return renderDrawerSlipHtml(data as never);
       case 'test':
         return renderTestHtml(this.getRestaurantInfo(), this.resolveLogoPath());
       default:
-        throw new Error(`Unknown print type: ${type}`);
+        return `<html dir="rtl" lang="ar"><body><pre>${JSON.stringify(data)}</pre></body></html>`;
     }
   }
 
