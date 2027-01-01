@@ -2,126 +2,119 @@
  * Agina POS - Menu IPC Handlers
  */
 
-import { ipcMain } from 'electron';
 import { MenuService } from '../services/menu.service';
+import { SessionService } from '../services/session.service';
 import { runSeed } from '../db/seed';
-import { requireSession, requireManagerOrOwner } from './auth-guard';
+import { guardedHandle } from './permissions';
 
 export function registerMenuHandlers(): void {
   const menuService = new MenuService();
 
   // Categories
-  ipcMain.handle('menu:getCategories', (_event, activeOnly = false) => {
-    requireSession();
+  guardedHandle('menu:getCategories', (_event, activeOnly: boolean = false) => {
     return menuService.getCategories(activeOnly);
   });
 
-  ipcMain.handle('menu:createCategory', (_event, _userId: string, data) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:createCategory', (_event, _userId: string, data: any) => {
+    const session = SessionService.getSession()!;
     return menuService.createCategory(session.id, data);
   });
 
-  ipcMain.handle('menu:updateCategory', (_event, _userId: string, id: string, data) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:updateCategory', (_event, _userId: string, id: string, data: any) => {
+    const session = SessionService.getSession()!;
     return menuService.updateCategory(session.id, id, data);
   });
 
-  ipcMain.handle('menu:deleteCategory', (_event, _userId: string, id: string) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:deleteCategory', (_event, _userId: string, id: string) => {
+    const session = SessionService.getSession()!;
     menuService.deleteCategory(session.id, id);
     return { success: true };
   });
 
   // Items
-  ipcMain.handle('menu:getItems', (_event, categoryId?: string, activeOnly = false) => {
-    requireSession();
+  guardedHandle('menu:getItems', (_event, categoryId?: string, activeOnly: boolean = false) => {
     return menuService.getItems(categoryId, activeOnly);
   });
 
-  ipcMain.handle('menu:getItem', (_event, id: string) => {
-    requireSession();
+  guardedHandle('menu:getItem', (_event, id: string) => {
     return menuService.getItem(id);
   });
 
-  ipcMain.handle('menu:createItem', (_event, _userId: string, data) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:createItem', (_event, _userId: string, data: any) => {
+    const session = SessionService.getSession()!;
     return menuService.createItem(session.id, data);
   });
 
-  ipcMain.handle('menu:updateItem', (_event, _userId: string, id: string, data) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:updateItem', (_event, _userId: string, id: string, data: any) => {
+    const session = SessionService.getSession()!;
     return menuService.updateItem(session.id, id, data);
   });
 
-  ipcMain.handle('menu:deleteItem', (_event, _userId: string, id: string) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:deleteItem', (_event, _userId: string, id: string) => {
+    const session = SessionService.getSession()!;
     menuService.deleteItem(session.id, id);
     return { success: true };
   });
 
-  ipcMain.handle('menu:duplicateItem', (_event, _userId: string, id: string) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:duplicateItem', (_event, _userId: string, id: string) => {
+    const session = SessionService.getSession()!;
     return menuService.duplicateItem(session.id, id);
   });
 
-  ipcMain.handle('menu:toggleAvailability', (_event, _userId: string, id: string) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:toggleAvailability', (_event, _userId: string, id: string) => {
+    const session = SessionService.getSession()!;
     return menuService.toggleAvailability(session.id, id);
   });
 
-  ipcMain.handle('menu:toggleFavorite', (_event, _userId: string, id: string) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:toggleFavorite', (_event, _userId: string, id: string) => {
+    const session = SessionService.getSession()!;
     return menuService.toggleFavorite(session.id, id);
   });
 
   // Modifiers
-  ipcMain.handle('menu:getModifierGroups', () => {
-    requireSession();
+  guardedHandle('menu:getModifierGroups', () => {
     return menuService.getModifierGroups();
   });
 
-  ipcMain.handle('menu:createModifierGroup', (_event, _userId: string, data) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:createModifierGroup', (_event, _userId: string, data: any) => {
+    const session = SessionService.getSession()!;
     return menuService.createModifierGroup(session.id, data);
   });
 
-  ipcMain.handle('menu:deleteModifierGroup', (_event, _userId: string, id: string) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:deleteModifierGroup', (_event, _userId: string, id: string) => {
+    const session = SessionService.getSession()!;
     menuService.deleteModifierGroup(session.id, id);
     return { success: true };
   });
 
   // Combos
-  ipcMain.handle('menu:getCombos', () => {
-    requireSession();
+  guardedHandle('menu:getCombos', () => {
     return menuService.getCombos();
   });
 
-  ipcMain.handle('menu:createCombo', (_event, _userId: string, data) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:createCombo', (_event, _userId: string, data: any) => {
+    const session = SessionService.getSession()!;
     return menuService.createCombo(session.id, data);
   });
 
-  ipcMain.handle('menu:deleteCombo', (_event, _userId: string, id: string) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:deleteCombo', (_event, _userId: string, id: string) => {
+    const session = SessionService.getSession()!;
     menuService.deleteCombo(session.id, id);
     return { success: true };
   });
 
   // Import / Export / Seed
-  ipcMain.handle('menu:export', () => {
-    requireManagerOrOwner();
+  guardedHandle('menu:export', () => {
     return menuService.exportMenu();
   });
 
-  ipcMain.handle('menu:import', (_event, _userId: string, data) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('menu:import', (_event, _userId: string, data: any) => {
+    const session = SessionService.getSession()!;
     menuService.importMenu(session.id, data);
     return { success: true };
   });
 
-  ipcMain.handle('menu:runSeed', (_event, force = false) => {
-    requireManagerOrOwner();
+  guardedHandle('menu:runSeed', (_event, force: boolean = false) => {
     runSeed(force);
     return { success: true };
   });

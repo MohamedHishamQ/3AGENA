@@ -2,40 +2,37 @@
  * Agina POS - Finance IPC Handlers
  */
 
-import { ipcMain } from 'electron';
 import { FinanceService } from '../services/finance.service';
-import { requireSession, requireManagerOrOwner } from './auth-guard';
+import { SessionService } from '../services/session.service';
+import { guardedHandle } from './permissions';
 
 export function registerFinanceIPC(): void {
   const financeService = new FinanceService();
 
-  ipcMain.handle('finance:listAccounts', () => {
-    requireSession();
+  guardedHandle('finance:listAccounts', () => {
     return financeService.listAccounts();
   });
 
-  ipcMain.handle('finance:listExpenseCategories', () => {
-    requireSession();
+  guardedHandle('finance:listExpenseCategories', () => {
     return financeService.listExpenseCategories();
   });
 
-  ipcMain.handle('finance:recordExpense', (_event, _userId: string, data: any) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('finance:recordExpense', (_event, _userId: string, data: any) => {
+    const session = SessionService.getSession()!;
     return financeService.recordExpense(session.id, data);
   });
 
-  ipcMain.handle('finance:recordIncome', (_event, _userId: string, data: any) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('finance:recordIncome', (_event, _userId: string, data: any) => {
+    const session = SessionService.getSession()!;
     return financeService.recordIncome(session.id, data);
   });
 
-  ipcMain.handle('finance:recordTransfer', (_event, _userId: string, data: any) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('finance:recordTransfer', (_event, _userId: string, data: any) => {
+    const session = SessionService.getSession()!;
     return financeService.recordTransfer(session.id, data);
   });
 
-  ipcMain.handle('finance:listExpenses', (_event, filter?: any) => {
-    requireSession();
+  guardedHandle('finance:listExpenses', (_event, filter?: any) => {
     return financeService.listExpenses(filter);
   });
 }

@@ -3,26 +3,25 @@
  */
 
 import fs from 'fs';
-import { ipcMain, dialog } from 'electron';
+import { dialog } from 'electron';
 import { AuditService } from '../services/audit.service';
+import { SessionService } from '../services/session.service';
 import { cairoDayKey } from '../util/cairo';
-import { requireManagerOrOwner, requireOwner, requireSession } from './auth-guard';
+import { guardedHandle } from './permissions';
 
 export function registerAuditHandlers(): void {
   const auditService = new AuditService();
 
-  ipcMain.handle('audit:list', (_event, limit: number) => {
-    requireManagerOrOwner();
+  guardedHandle('audit:list', (_event, limit: number) => {
     return auditService.getRecent(limit);
   });
 
-  ipcMain.handle('audit:verifyChain', () => {
-    requireSession();
+  guardedHandle('audit:verifyChain', () => {
     return auditService.verifyAuditChain();
   });
 
-  ipcMain.handle('audit:exportCsv', async (_event, limit?: number) => {
-    const owner = requireOwner();
+  guardedHandle('audit:exportCsv', async (_event, limit?: number) => {
+    const owner = SessionService.getSession()!;
     const csvData = auditService.exportToCsv(limit ?? 5000);
     const defaultFileName = `agina-audit-${cairoDayKey()}.csv`;
 

@@ -8,6 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection';
 import { hashPin, verifyPin } from './crypto.util';
 import { AuditService } from './audit.service';
+import { cairoDayKey, cairoNowIso } from '../util/cairo';
 import { logger } from './logger';
 
 export type UserRole = 'owner' | 'manager' | 'cashier';
@@ -31,15 +32,72 @@ interface LockoutState {
   attempts: number;
   lockedUntil: number;
   lockCount: number;
+  totalFailed?: number;
 }
 
 const MAX_PIN_ATTEMPTS = 5;
 const BASE_LOCKOUT_MS = 60 * 1000; // 60 seconds
 const MAX_LOCKOUT_MS = 5 * 60 * 1000; // 5 minutes
-const pinLockouts = new Map<string, LockoutState>();
+
+function getLockoutState(userId: string): LockoutState | null {
+  try {
+    const db = getDb();
+    const row = db
+      .prepare('SELECT value_json FROM app_state WHERE key = ?')
+      .get(`pin_lockout:${userId}`) as { value_json: string | null } | undefined;
+    if (!row?.value_json) return null;
+    return JSON.parse(row.value_json) as LockoutState;
+  } catch {
+    return null;
+  }
+}
+
+function saveLockoutState(userId: string, state: LockoutState | null): void {
+  const db = getDb();
+  const key = `pin_lockout:${userId}`;
+  if (!state) {
+    db.prepare('DELETE FROM app_state WHERE key = ?').run(key);
+    return;
+  }
+  db.prepare(`
+    INSERT INTO app_state (key, value_json, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
+  `).run(key, JSON.stringify(state), cairoNowIso());
+}
 
 export function resetPinLockouts(): void {
-  pinLockouts.clear();
+  try {
+    const db = getDb();
+    db.prepare("DELETE FROM app_state WHERE key LIKE 'pin_lockout:%'").run();
+  } catch {
+    // DB may not be initialized in some unit teardowns
+  }
+}
+
+/**
+ * Validate PIN strength per Phase 3 policy:
+ * - owner / manager / partner: >= 6 digits
+ * - cashier: >= 4 digits
+ * - reject repeated digits (e.g. 0000, 111111)
+ * - reject sequential ascending/descending digits (e.g. 1234, 4321, 123456)
+ */
+export function validatePinStrength(pin: string, role: string): void {
+  const minLen = role === 'cashier' ? 4 : 6;
+  if (!pin || !/^\d+$/.test(pin) || pin.length < minLen || pin.length > 8) {
+    throw new Error(
+      role === 'cashier'
+        ? 'الرقم السري للكاشير لازم يكون من ٤ إلى ٨ أرقام'
+        : 'الرقم السري للمالك والمدير والشريك لازم يكون ٦ أرقام على الأقل'
+    );
+  }
+  if (/^(\d)\1+$/.test(pin)) {
+    throw new Error('ممنوع استخدام أرقام مكررة في الرقم السري (مثل 0000 أو 111111)');
+  }
+  const asc = '0123456789';
+  const desc = '9876543210';
+  if (asc.includes(pin) || desc.includes(pin)) {
+    throw new Error('ممنوع استخدام أرقام متسلسلة في الرقم السري (مثل 1234 أو 123456)');
+  }
 }
 
 export class UserService {
@@ -90,9 +148,9 @@ export class UserService {
       return { success: false, error: 'User not found or inactive' };
     }
 
-    // Check brute-force lockout before expensive scrypt/pbkdf2 check
+    // Check persistent brute-force lockout before expensive scrypt/pbkdf2 check
     const now = Date.now();
-    const state = pinLockouts.get(userId);
+    const state = getLockoutState(userId);
     if (state && state.lockedUntil > now) {
       const remainingSec = Math.ceil((state.lockedUntil - now) / 1000);
       this.audit.log(userId, 'login_blocked_locked', 'users', userId, { remaining_sec: remainingSec });
@@ -104,12 +162,25 @@ export class UserService {
 
     const isValid = verifyPin(pin, user.pin_hash);
     if (!isValid) {
-      const prev = pinLockouts.get(userId) || { attempts: 0, lockedUntil: 0, lockCount: 0 };
+      const prev = state || { attempts: 0, lockedUntil: 0, lockCount: 0, totalFailed: 0 };
       const attempts = prev.attempts + 1;
+      const totalFailed = (prev.totalFailed ?? 0) + 1;
+
+      if (totalFailed >= 10) {
+        this.audit.log(
+          userId,
+          'login_lockout_alert',
+          'users',
+          userId,
+          { total_failed: totalFailed, severity: 'high' },
+          { severity: 'high' }
+        );
+      }
+
       if (attempts >= MAX_PIN_ATTEMPTS) {
         const lockCount = prev.lockCount + 1;
         const duration = Math.min(BASE_LOCKOUT_MS * lockCount, MAX_LOCKOUT_MS);
-        pinLockouts.set(userId, { attempts: 0, lockedUntil: now + duration, lockCount });
+        saveLockoutState(userId, { attempts: 0, lockedUntil: now + duration, lockCount, totalFailed });
         this.audit.log(userId, 'login_locked', 'users', userId, { duration_ms: duration, lock_count: lockCount });
         const sec = Math.ceil(duration / 1000);
         return {
@@ -117,14 +188,14 @@ export class UserService {
           error: `تم قفل المحاولات لمدة ${sec} ثانية بعد ${MAX_PIN_ATTEMPTS} محاولات خاطئة`,
         };
       }
-      pinLockouts.set(userId, { attempts, lockedUntil: 0, lockCount: prev.lockCount });
+      saveLockoutState(userId, { attempts, lockedUntil: 0, lockCount: prev.lockCount, totalFailed });
       this.audit.log(userId, 'login_failed', 'users', userId, { reason: 'wrong_pin', attempts });
       return { success: false, error: `Invalid PIN (${MAX_PIN_ATTEMPTS - attempts} محاولات متبقية)` };
     }
 
     // Reset lockout on success
-    pinLockouts.delete(userId);
-    this.audit.log(userId, 'login_success', 'users', userId);
+    saveLockoutState(userId, null);
+    this.audit.log(userId, 'login_success', 'users', userId, { day_key: cairoDayKey() });
     
     // Return user without PIN hash
     const { pin_hash, ...safeUser } = user;
@@ -331,5 +402,28 @@ export class UserService {
 
     db.prepare("UPDATE users SET deleted_at = datetime('now'), active = 0 WHERE id = ?").run(id);
     this.audit.log(deleterUserId, 'user_deleted', 'users', id);
+  }
+
+  /**
+   * Change owner's PIN after verifying the current PIN; writes a new salted hash.
+   */
+  changeOwnerPin(ownerId: string, currentPin: string, newPin: string): void {
+    const db = getDb();
+    const owner = db
+      .prepare("SELECT * FROM users WHERE id = ? AND role = 'owner' AND deleted_at IS NULL AND active = 1")
+      .get(ownerId) as UserWithPin | undefined;
+    if (!owner) {
+      throw new Error('حساب المالك غير موجود');
+    }
+    if (!verifyPin(currentPin, owner.pin_hash)) {
+      throw new Error('الرقم السري الحالي غير صحيح');
+    }
+    validatePinStrength(newPin, 'owner');
+    const newHash = hashPin(newPin);
+    db.prepare("UPDATE users SET pin_hash = ?, updated_at = datetime('now') WHERE id = ?").run(
+      newHash,
+      ownerId
+    );
+    this.audit.log(ownerId, 'owner_pin_changed', 'users', ownerId);
   }
 }

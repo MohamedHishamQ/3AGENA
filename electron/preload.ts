@@ -179,6 +179,8 @@ const api = {
       ipcRenderer.invoke('users:update', editorUserId, id, updates),
     delete: (deleterUserId: string, id: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke('users:delete', deleterUserId, id),
+    changeOwnerPin: (currentPin: string, newPin: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke('users:changeOwnerPin', currentPin, newPin),
   },
 
   shifts: {

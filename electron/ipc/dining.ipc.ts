@@ -2,11 +2,11 @@
  * Agina POS - Dining IPC Handlers (tables, delivery zones, drivers, customers)
  */
 
-import { ipcMain } from 'electron';
 import { TablesService } from '../services/tables.service';
 import { DeliveryService } from '../services/delivery.service';
 import { CustomersService } from '../services/customers.service';
-import { requireSession, requireManagerOrOwner } from './auth-guard';
+import { SessionService } from '../services/session.service';
+import { guardedHandle } from './permissions';
 
 export function registerDiningHandlers(): void {
   const tablesService = new TablesService();
@@ -14,71 +14,57 @@ export function registerDiningHandlers(): void {
   const customersService = new CustomersService();
 
   // Tables
-  ipcMain.handle('tables:list', () => {
-    requireSession();
+  guardedHandle('tables:list', () => {
     return tablesService.list();
   });
-  ipcMain.handle('tables:create', (_e, name: string, zone?: string) => {
-    requireManagerOrOwner();
+  guardedHandle('tables:create', (_e, name: string, zone?: string) => {
     return tablesService.create(name, zone);
   });
-  ipcMain.handle('tables:update', (_e, id: string, updates: { name?: string; zone?: string; sort_order?: number }) => {
-    requireManagerOrOwner();
+  guardedHandle('tables:update', (_e, id: string, updates: { name?: string; zone?: string; sort_order?: number }) => {
     tablesService.update(id, updates);
     return { success: true };
   });
-  ipcMain.handle('tables:delete', (_e, id: string) => {
-    requireManagerOrOwner();
+  guardedHandle('tables:delete', (_e, id: string) => {
     tablesService.delete(id);
     return { success: true };
   });
 
   // Delivery zones & drivers
-  ipcMain.handle('delivery:listZones', (_e, activeOnly = true) => {
-    requireSession();
+  guardedHandle('delivery:listZones', (_e, activeOnly: boolean = true) => {
     return deliveryService.listZones(activeOnly);
   });
-  ipcMain.handle('delivery:createZone', (_e, name: string, fee: number) => {
-    requireManagerOrOwner();
+  guardedHandle('delivery:createZone', (_e, name: string, fee: number) => {
     return deliveryService.createZone(name, fee);
   });
-  ipcMain.handle('delivery:updateZone', (_e, id: string, updates: { name?: string; fee?: number; active?: number }) => {
-    requireManagerOrOwner();
+  guardedHandle('delivery:updateZone', (_e, id: string, updates: { name?: string; fee?: number; active?: number }) => {
     deliveryService.updateZone(id, updates);
     return { success: true };
   });
-  ipcMain.handle('delivery:listDrivers', (_e, activeOnly = true) => {
-    requireSession();
+  guardedHandle('delivery:listDrivers', (_e, activeOnly: boolean = true) => {
     return deliveryService.listDrivers(activeOnly);
   });
-  ipcMain.handle('delivery:createDriver', (_e, name: string, phone?: string) => {
-    requireManagerOrOwner();
+  guardedHandle('delivery:createDriver', (_e, name: string, phone?: string) => {
     return deliveryService.createDriver(name, phone);
   });
-  ipcMain.handle('delivery:updateDriver', (_e, id: string, updates: { name?: string; phone?: string; active?: number }) => {
-    requireManagerOrOwner();
+  guardedHandle('delivery:updateDriver', (_e, id: string, updates: { name?: string; phone?: string; active?: number }) => {
     deliveryService.updateDriver(id, updates);
     return { success: true };
   });
 
   // Customers
-  ipcMain.handle('customers:findByPhone', (_e, phone: string) => {
-    requireSession();
+  guardedHandle('customers:findByPhone', (_e, phone: string) => {
     return customersService.findByPhone(phone);
   });
-  ipcMain.handle('customers:search', (_e, query: string) => {
-    requireSession();
+  guardedHandle('customers:search', (_e, query: string) => {
     return customersService.search(query);
   });
-  ipcMain.handle('customers:getAddresses', (_e, customerId: string) => {
-    requireSession();
+  guardedHandle('customers:getAddresses', (_e, customerId: string) => {
     return customersService.getAddresses(customerId);
   });
-  ipcMain.handle('customers:list', () => {
-    requireSession();
+  guardedHandle('customers:list', () => {
     return customersService.list();
   });
-  ipcMain.handle(
+  guardedHandle(
     'customers:create',
     (
       _e,
@@ -91,11 +77,11 @@ export function registerDiningHandlers(): void {
         notes?: string | null;
       }
     ) => {
-      const session = requireSession();
+      const session = SessionService.getSession()!;
       return customersService.create(session.id, data);
     }
   );
-  ipcMain.handle(
+  guardedHandle(
     'customers:update',
     (
       _e,
@@ -110,12 +96,11 @@ export function registerDiningHandlers(): void {
         area?: string | null;
       }
     ) => {
-      const session = requireSession();
+      const session = SessionService.getSession()!;
       return customersService.update(session.id, id, updates);
     }
   );
-  ipcMain.handle('customers:getOrderHistory', (_e, customerId: string) => {
-    requireSession();
+  guardedHandle('customers:getOrderHistory', (_e, customerId: string) => {
     return customersService.getOrderHistory(customerId);
   });
 }

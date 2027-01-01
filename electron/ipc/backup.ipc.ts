@@ -2,11 +2,11 @@
  * Agina POS - Backup & Restore IPC Handlers
  */
 
-import { ipcMain, dialog, app } from 'electron';
+import { dialog, app } from 'electron';
 import path from 'path';
 import { BackupService } from '../services/backup.service';
 import { logger } from '../services/logger';
-import { requireOwner } from './auth-guard';
+import { guardedHandle } from './permissions';
 
 export function registerBackupIPC(): void {
   const backupService = new BackupService();
@@ -15,8 +15,7 @@ export function registerBackupIPC(): void {
     return path.join(app.getPath('userData'), 'agina-pos.db');
   };
 
-  ipcMain.handle('backup:create', (_event, customDir?: string) => {
-    requireOwner();
+  guardedHandle('backup:create', (_event, customDir?: string) => {
     try {
       return backupService.createBackup(customDir);
     } catch (err: any) {
@@ -25,8 +24,7 @@ export function registerBackupIPC(): void {
     }
   });
 
-  ipcMain.handle('backup:list', (_event, targetDir?: string) => {
-    requireOwner();
+  guardedHandle('backup:list', (_event, targetDir?: string) => {
     try {
       return backupService.listBackups(targetDir);
     } catch (err: any) {
@@ -35,8 +33,7 @@ export function registerBackupIPC(): void {
     }
   });
 
-  ipcMain.handle('backup:verify', (_event, filePath: string) => {
-    requireOwner();
+  guardedHandle('backup:verify', (_event, filePath: string) => {
     try {
       return backupService.verifyIntegrity(filePath);
     } catch (err: any) {
@@ -45,8 +42,7 @@ export function registerBackupIPC(): void {
     }
   });
 
-  ipcMain.handle('backup:restore', (_event, backupFilePath: string) => {
-    requireOwner();
+  guardedHandle('backup:restore', (_event, backupFilePath: string) => {
     try {
       const livePath = getLiveDbPath();
       return backupService.restoreBackup(backupFilePath, livePath);
@@ -56,8 +52,7 @@ export function registerBackupIPC(): void {
     }
   });
 
-  ipcMain.handle('backup:selectDirectory', async () => {
-    requireOwner();
+  guardedHandle('backup:selectDirectory', async () => {
     const { filePaths, canceled } = await dialog.showOpenDialog({
       title: 'اختر مجلد حفظ النسخ الاحتياطية',
       properties: ['openDirectory', 'createDirectory'],
@@ -69,8 +64,7 @@ export function registerBackupIPC(): void {
     return filePaths[0];
   });
 
-  ipcMain.handle('backup:selectFile', async () => {
-    requireOwner();
+  guardedHandle('backup:selectFile', async () => {
     const { filePaths, canceled } = await dialog.showOpenDialog({
       title: 'اختر ملف النسخة الاحتياطية (.db)',
       filters: [{ name: 'SQLite Database', extensions: ['db', 'sqlite'] }],

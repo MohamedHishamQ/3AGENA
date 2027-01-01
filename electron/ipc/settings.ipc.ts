@@ -2,11 +2,11 @@
  * Agina POS - Settings IPC Handlers
  */
 
-import { ipcMain } from 'electron';
 import { SettingsService } from '../services/settings.service';
 import { UserService } from '../services/user.service';
 import { SessionService } from '../services/session.service';
-import { requireManagerOrOwner, requireSession } from './auth-guard';
+import { requireOwner } from './auth-guard';
+import { guardedHandle } from './permissions';
 
 const PRE_LOGIN_READ_KEYS = new Set([
   'restaurant_name',
@@ -47,7 +47,7 @@ export function registerSettingsHandlers(): void {
   const settingsService = new SettingsService();
   const userService = new UserService();
 
-  ipcMain.handle('settings:get', (_event, key: string) => {
+  guardedHandle('settings:get', (_event, key: string) => {
     if (!SessionService.getSession()) {
       if (!PRE_LOGIN_READ_KEYS.has(key)) {
         throw new Error('غير مصرح — يرجى تسجيل الدخول أولاً');
@@ -56,7 +56,8 @@ export function registerSettingsHandlers(): void {
     return settingsService.get(key);
   });
 
-  ipcMain.handle('settings:set', (_event, key: string, value: unknown) => {
+  guardedHandle('settings:set', (_event, key: string, value: unknown) => {
+    // Sole exception: initial setup before an owner account exists
     if (!SessionService.getSession() && !userService.hasOwner()) {
       if (!SETUP_WRITE_KEYS.has(key)) {
         throw new Error('غير مصرح بتعديل هذا الإعداد أثناء الإعداد الأولي');
@@ -64,12 +65,11 @@ export function registerSettingsHandlers(): void {
       settingsService.set(key, value);
       return;
     }
-    requireManagerOrOwner();
+    requireOwner();
     settingsService.set(key, value);
   });
 
-  ipcMain.handle('settings:getAll', () => {
-    requireSession();
+  guardedHandle('settings:getAll', () => {
     return settingsService.getAll();
   });
 }

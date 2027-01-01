@@ -2,32 +2,29 @@
  * Agina POS - Shifts IPC Handlers
  */
 
-import { ipcMain } from 'electron';
 import { ShiftService, DenominationCount } from '../services/shift.service';
 import { SessionService } from '../services/session.service';
-import { requireOwner, requireSession } from './auth-guard';
+import { guardedHandle } from './permissions';
 
 export function registerShiftsHandlers(): void {
   const shiftService = new ShiftService();
 
-  ipcMain.handle('shifts:getCurrent', () => {
+  guardedHandle('shifts:getCurrent', () => {
     if (!SessionService.getSession()) {
       return null;
     }
     return shiftService.getCurrentShift();
   });
 
-  ipcMain.handle('shifts:getLastClosedHandover', () => {
-    requireSession();
+  guardedHandle('shifts:getLastClosedHandover', () => {
     return shiftService.getLastClosedHandover();
   });
 
-  ipcMain.handle('shifts:getCashierView', (_event, shiftId: string) => {
-    requireSession();
+  guardedHandle('shifts:getCashierView', (_event, shiftId: string) => {
     return shiftService.getCashierView(shiftId);
   });
 
-  ipcMain.handle(
+  guardedHandle(
     'shifts:open',
     (
       _event,
@@ -35,8 +32,7 @@ export function registerShiftsHandlers(): void {
       arg2?: DenominationCount[] | string | number,
       arg3?: string
     ) => {
-      const session = requireSession();
-      // Support both (denominations[], notes) and legacy (_userId, denominations[], notes)
+      const session = SessionService.getSession()!;
       const denominations = Array.isArray(arg1) ? arg1 : arg2;
       const notes = Array.isArray(arg1) ? (typeof arg2 === 'string' ? arg2 : undefined) : arg3;
 
@@ -47,25 +43,23 @@ export function registerShiftsHandlers(): void {
     }
   );
 
-  ipcMain.handle(
+  guardedHandle(
     'shifts:addCashMovement',
     (_event, shiftId: string, _userId: string, type: 'in' | 'out', amountPiasters: number, reason: string) => {
-      const session = requireSession();
+      const session = SessionService.getSession()!;
       return shiftService.addCashMovement(shiftId, session.id, type, amountPiasters, reason);
     }
   );
 
-  ipcMain.handle('shifts:getMovements', (_event, shiftId: string) => {
-    requireSession();
+  guardedHandle('shifts:getMovements', (_event, shiftId: string) => {
     return shiftService.getCashMovements(shiftId);
   });
 
-  ipcMain.handle('shifts:getSummary', (_event, shiftId: string) => {
-    requireOwner();
+  guardedHandle('shifts:getSummary', (_event, shiftId: string) => {
     return shiftService.getShiftSummary(shiftId);
   });
 
-  ipcMain.handle(
+  guardedHandle(
     'shifts:close',
     (
       _event,
@@ -74,7 +68,7 @@ export function registerShiftsHandlers(): void {
       arg3?: DenominationCount[] | string,
       arg4?: string
     ) => {
-      const session = requireSession();
+      const session = SessionService.getSession()!;
 
       let denominations: unknown;
       let notes: string | undefined;
@@ -112,8 +106,8 @@ export function registerShiftsHandlers(): void {
     }
   );
 
-  ipcMain.handle('shifts:reopen', (_event, shiftId: string, reason: string) => {
-    const owner = requireOwner();
+  guardedHandle('shifts:reopen', (_event, shiftId: string, reason: string) => {
+    const owner = SessionService.getSession()!;
     return shiftService.reopenShift(shiftId, owner.id, reason);
   });
 }

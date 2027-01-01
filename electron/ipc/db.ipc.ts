@@ -2,11 +2,11 @@
  * Agina POS - Database IPC Handlers
  */
 
-import { ipcMain } from 'electron';
 import { getDb } from '../db/connection';
+import { guardedHandle } from './permissions';
 
 export function registerDbHandlers(): void {
-  ipcMain.handle('db:healthCheck', () => {
+  guardedHandle('db:healthCheck', () => {
     try {
       const db = getDb();
       const version = db.prepare(

@@ -186,8 +186,8 @@ export function App() {
     );
   }
 
-  // 4b. Authenticated: Reports & Analytics View
-  if (currentView === 'reports' && (currentUser.role === 'owner' || currentUser.role === 'manager')) {
+  // 4b. Owner-only: Reports & Analytics View
+  if (currentView === 'reports' && currentUser.role === 'owner') {
     return (
       <ReportsScreen
         user={currentUser}
@@ -196,8 +196,8 @@ export function App() {
     );
   }
 
-  // 4c. Authenticated: Settings & Hardware Configuration View
-  if (currentView === 'settings' && (currentUser.role === 'owner' || currentUser.role === 'manager')) {
+  // 4c. Owner-only: Settings & Hardware Configuration View
+  if (currentView === 'settings' && currentUser.role === 'owner') {
     return (
       <SettingsScreen
         user={currentUser}

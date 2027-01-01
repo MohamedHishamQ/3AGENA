@@ -2,33 +2,41 @@
  * Agina POS - Users IPC Handlers
  */
 
-import { ipcMain } from 'electron';
-import { UserService, UserRole } from '../services/user.service';
+import { UserService, UserRole, validatePinStrength } from '../services/user.service';
 import { SessionService } from '../services/session.service';
-import { requireOwner, isManagerRole } from './auth-guard';
+import { AuditService } from '../services/audit.service';
+import { cairoDayKey } from '../util/cairo';
+import { isManagerRole } from './auth-guard';
+import { guardedHandle } from './permissions';
+import { userCreateSchema } from './schemas';
 
 export function registerUsersHandlers(): void {
   const userService = new UserService();
+  const auditService = new AuditService();
 
-  ipcMain.handle('auth:logout', () => {
+  guardedHandle('auth:logout', () => {
+    const prev = SessionService.getSession();
+    if (prev) {
+      auditService.log(prev.id, 'attendance_logout', 'users', prev.id, { day_key: cairoDayKey() });
+    }
     SessionService.clearSession();
     return { success: true };
   });
 
-  ipcMain.handle('auth:getSession', () => {
+  guardedHandle('auth:getSession', () => {
     return SessionService.getSession();
   });
 
-  ipcMain.handle('users:hasOwner', () => {
+  guardedHandle('users:hasOwner', () => {
     return userService.hasOwner();
   });
 
-  ipcMain.handle('users:list', () => {
+  guardedHandle('users:list', () => {
     // Public pre-login picker: returns SafeUser[] (never pin_hash)
     return userService.listUsers();
   });
 
-  ipcMain.handle(
+  guardedHandle(
     'users:authenticate',
     (_event, userId: string, pin: string, purpose: 'login' | 'approval' = 'login') => {
       const result = userService.authenticate(userId, pin);
@@ -45,25 +53,38 @@ export function registerUsersHandlers(): void {
       }
 
       SessionService.setSession(result.user);
+      auditService.log(result.user.id, 'attendance_login', 'users', result.user.id, {
+        day_key: cairoDayKey(),
+      });
       return result;
     }
   );
 
-  ipcMain.handle('users:setupOwner', (_event, name: string, pin: string) => {
+  guardedHandle('users:setupOwner', (_event, name: string, pin: string) => {
+    validatePinStrength(pin, 'owner');
     const owner = userService.setupOwner(name, pin);
     SessionService.setSession(owner);
     return owner;
   });
 
-  ipcMain.handle(
+  guardedHandle(
     'users:create',
-    (_event, _creatorUserId: string, data: { name: string; role: UserRole; pin: string; max_discount_percent?: number }) => {
-      const session = requireOwner();
+    (
+      _event,
+      _creatorUserId: string,
+      data: { name: string; role: UserRole; pin: string; max_discount_percent?: number }
+    ) => {
+      const session = SessionService.getSession()!;
+      const parsed = userCreateSchema.safeParse(data);
+      if (!parsed.success) {
+        throw new Error(parsed.error.issues.map((i) => i.message).join('، '));
+      }
+      validatePinStrength(data.pin, data.role);
       return userService.createUser(session.id, data);
     }
   );
 
-  ipcMain.handle(
+  guardedHandle(
     'users:update',
     (
       _event,
@@ -71,15 +92,25 @@ export function registerUsersHandlers(): void {
       id: string,
       updates: { name?: string; role?: UserRole; pin?: string; active?: number; max_discount_percent?: number }
     ) => {
-      const session = requireOwner();
+      const session = SessionService.getSession()!;
+      if (updates.pin) {
+        const targetRole = updates.role || 'manager';
+        validatePinStrength(updates.pin, targetRole);
+      }
       userService.updateUser(session.id, id, updates);
       return { success: true };
     }
   );
 
-  ipcMain.handle('users:delete', (_event, _deleterUserId: string, id: string) => {
-    const session = requireOwner();
+  guardedHandle('users:delete', (_event, _deleterUserId: string, id: string) => {
+    const session = SessionService.getSession()!;
     userService.deleteUser(session.id, id);
+    return { success: true };
+  });
+
+  guardedHandle('users:changeOwnerPin', (_event, currentPin: string, newPin: string) => {
+    const session = SessionService.getSession()!;
+    userService.changeOwnerPin(session.id, currentPin, newPin);
     return { success: true };
   });
 }

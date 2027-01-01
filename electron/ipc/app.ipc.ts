@@ -2,32 +2,31 @@
  * Agina POS - App IPC Handlers
  */
 
-import { ipcMain, app } from 'electron';
+import { app } from 'electron';
 import path from 'path';
 import { ClockService } from '../services/clock.service';
-import { requireManagerOrOwner, requireOwner, requireSession } from './auth-guard';
+import { SessionService } from '../services/session.service';
+import { guardedHandle } from './permissions';
 
 export function registerAppHandlers(): void {
-  ipcMain.handle('app:getVersion', () => {
+  guardedHandle('app:getVersion', () => {
     return app.getVersion();
   });
 
-  ipcMain.handle('app:getPlatform', () => {
+  guardedHandle('app:getPlatform', () => {
     return process.platform;
   });
 
-  ipcMain.handle('app:getDbPath', () => {
-    requireManagerOrOwner();
+  guardedHandle('app:getDbPath', () => {
     return path.join(app.getPath('userData'), 'agina-pos.db');
   });
 
-  ipcMain.handle('clock:status', () => {
-    requireSession();
+  guardedHandle('clock:status', () => {
     return ClockService.getStatus();
   });
 
-  ipcMain.handle('clock:confirmByOwner', (_event, reason: string) => {
-    const owner = requireOwner();
+  guardedHandle('clock:confirmByOwner', (_event, reason: string) => {
+    const owner = SessionService.getSession()!;
     ClockService.confirmClockByOwner(owner.id, reason);
     return ClockService.getStatus();
   });

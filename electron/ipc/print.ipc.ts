@@ -2,7 +2,6 @@
  * Agina POS - Printing IPC Handlers
  */
 
-import { ipcMain } from 'electron';
 import { PrintService } from '../printing/print.service';
 import { listPrinters } from '../printing/renderer';
 import { buildReceiptDataForOrder, buildShiftReportData } from '../printing/documents';
@@ -11,7 +10,9 @@ import { AuditService } from '../services/audit.service';
 import { SessionService } from '../services/session.service';
 import { getDb } from '../db/connection';
 import { SettingsService } from '../services/settings.service';
-import { requireSession, requireManagerOrOwner, requireOwner } from './auth-guard';
+import { requireSession } from './auth-guard';
+import { guardedHandle } from './permissions';
+import { openDrawerArgsSchema } from './schemas';
 
 /**
  * Open cash drawer without a sale.
@@ -121,13 +122,11 @@ export function registerPrintHandlers(): void {
   const shiftService = new ShiftService();
   const settings = new SettingsService();
 
-  ipcMain.handle('print:getConfig', () => {
-    requireSession();
+  guardedHandle('print:getConfig', () => {
     return printService.getConfig();
   });
 
-  ipcMain.handle('print:setConfig', (_e, updates: Record<string, unknown>) => {
-    requireManagerOrOwner();
+  guardedHandle('print:setConfig', (_e, updates: Record<string, unknown>) => {
     for (const [key, value] of Object.entries(updates || {})) {
       if (PRINT_SETTINGS_KEYS.includes(key)) {
         settings.set(key, value);
@@ -136,38 +135,31 @@ export function registerPrintHandlers(): void {
     return { success: true };
   });
 
-  ipcMain.handle('print:listPrinters', () => {
-    requireSession();
+  guardedHandle('print:listPrinters', () => {
     return listPrinters();
   });
 
-  ipcMain.handle('print:test', () => {
-    requireSession();
+  guardedHandle('print:test', () => {
     return printService.testPrint();
   });
 
-  ipcMain.handle('print:getDiagnostics', (_e, limit?: number) => {
-    requireSession();
+  guardedHandle('print:getDiagnostics', (_e, limit?: number) => {
     return printService.getDiagnostics(limit ?? 15);
   });
 
-  ipcMain.handle('print:clearFailed', () => {
-    requireManagerOrOwner();
+  guardedHandle('print:clearFailed', () => {
     return printService.clearFailedJobs();
   });
 
-  ipcMain.handle('print:listJobs', (_e, limit?: number) => {
-    requireSession();
+  guardedHandle('print:listJobs', (_e, limit?: number) => {
     return printService.listJobs(limit ?? 30);
   });
 
-  ipcMain.handle('print:failedCount', () => {
-    requireSession();
+  guardedHandle('print:failedCount', () => {
     return printService.countFailed();
   });
 
-  ipcMain.handle('print:retryJob', async (_e, jobId: string) => {
-    requireSession();
+  guardedHandle('print:retryJob', async (_e, jobId: string) => {
     const job = await printService.retryJob(jobId);
     const success = job?.status === 'done';
     return {
@@ -177,7 +169,12 @@ export function registerPrintHandlers(): void {
     };
   });
 
-  ipcMain.handle('print:openCashDrawer', (_e, reason: string, approvalToken?: string) => {
+  guardedHandle('print:openCashDrawer', async (_e, reason: string, approvalToken?: string) => {
+    const parsed = openDrawerArgsSchema.safeParse([reason, approvalToken]);
+    if (!parsed.success) {
+      const msg = parsed.error.issues.map((i) => i.message).join('، ') || 'بيانات غير صالحة';
+      throw new Error(`بيانات غير صالحة: ${msg}`);
+    }
     return handleOpenCashDrawerNoSale({
       reason,
       approvalToken,
@@ -186,14 +183,12 @@ export function registerPrintHandlers(): void {
     });
   });
 
-  ipcMain.handle('print:reprintReceipt', (_e, orderId: string) => {
-    requireSession();
+  guardedHandle('print:reprintReceipt', (_e, orderId: string) => {
     const data = buildReceiptDataForOrder(orderId, 'reprint');
     return printService.enqueue('receipt', orderId, data);
   });
 
-  ipcMain.handle('print:reprintLastReceipt', () => {
-    requireSession();
+  guardedHandle('print:reprintLastReceipt', () => {
     const db = getDb();
     const row = db
       .prepare("SELECT id FROM orders WHERE status = 'paid' ORDER BY paid_at DESC LIMIT 1")
@@ -205,8 +200,7 @@ export function registerPrintHandlers(): void {
     return printService.enqueue('receipt', row.id, data);
   });
 
-  ipcMain.handle('print:enqueueShiftReport', (_e, shiftId: string) => {
-    requireOwner();
+  guardedHandle('print:enqueueShiftReport', (_e, shiftId: string) => {
     const summary = shiftService.getShiftSummary(shiftId) as unknown as Record<string, unknown>;
     const data = buildShiftReportData(summary);
     return printService.enqueue('shift_report', null, data);

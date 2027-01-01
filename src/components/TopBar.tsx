@@ -111,40 +111,42 @@ export function TopBar({
                 <span>🏪</span>
                 <span>المخزن والمشتريات (Store)</span>
               </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('reports')}
-                className={`h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  currentView === 'reports'
-                    ? 'bg-[#B21F24] text-white shadow-xs'
-                    : 'text-[#71330F] hover:bg-white/60'
-                }`}
-              >
-                التقارير (Reports)
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('settings')}
-                className={`h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  currentView === 'settings'
-                    ? 'bg-[#B21F24] text-white shadow-xs'
-                    : 'text-[#71330F] hover:bg-white/60'
-                }`}
-              >
-                الإعدادات (Settings)
-              </button>
               {user.role === 'owner' && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('users')}
-                  className={`h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    currentView === 'users'
-                      ? 'bg-[#B21F24] text-white shadow-xs'
-                      : 'text-[#71330F] hover:bg-white/60'
-                  }`}
-                >
-                  المستخدمون (Users)
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('reports')}
+                    className={`h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      currentView === 'reports'
+                        ? 'bg-[#B21F24] text-white shadow-xs'
+                        : 'text-[#71330F] hover:bg-white/60'
+                    }`}
+                  >
+                    التقارير (Reports)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('settings')}
+                    className={`h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      currentView === 'settings'
+                        ? 'bg-[#B21F24] text-white shadow-xs'
+                        : 'text-[#71330F] hover:bg-white/60'
+                    }`}
+                  >
+                    الإعدادات (Settings)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('users')}
+                    className={`h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      currentView === 'users'
+                        ? 'bg-[#B21F24] text-white shadow-xs'
+                        : 'text-[#71330F] hover:bg-white/60'
+                    }`}
+                  >
+                    المستخدمون (Users)
+                  </button>
+                </>
               )}
             </>
           )}

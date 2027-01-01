@@ -2,80 +2,71 @@
  * Agina POS - Inventory IPC Handlers
  */
 
-import { ipcMain } from 'electron';
 import { InventoryService } from '../services/inventory.service';
-import { requireSession, requireManagerOrOwner } from './auth-guard';
+import { SessionService } from '../services/session.service';
+import { guardedHandle } from './permissions';
 
 export function registerInventoryIPC(): void {
   const inventoryService = new InventoryService();
 
-  ipcMain.handle('inventory:listMaterials', (_event, filter?: any) => {
-    requireSession();
+  guardedHandle('inventory:listMaterials', (_event, filter?: any) => {
     return inventoryService.listMaterials(filter);
   });
 
-  ipcMain.handle('inventory:createMaterial', (_event, _userId: string, data: any) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('inventory:createMaterial', (_event, _userId: string, data: any) => {
+    const session = SessionService.getSession()!;
     return inventoryService.createMaterial(session.id, data);
   });
 
-  ipcMain.handle('inventory:updateMaterial', (_event, id: string, updates: any) => {
-    requireManagerOrOwner();
+  guardedHandle('inventory:updateMaterial', (_event, id: string, updates: any) => {
     return inventoryService.updateMaterial(id, updates);
   });
 
-  ipcMain.handle('inventory:deleteMaterial', (_event, id: string) => {
-    requireManagerOrOwner();
+  guardedHandle('inventory:deleteMaterial', (_event, id: string) => {
     return inventoryService.deleteMaterial(id);
   });
 
-  ipcMain.handle('inventory:recordPurchase', (_event, _userId: string, data: any) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('inventory:recordPurchase', (_event, _userId: string, data: any) => {
+    const session = SessionService.getSession()!;
     return inventoryService.recordPurchase(session.id, data);
   });
 
-  ipcMain.handle('inventory:listPurchases', (_event, filter?: any) => {
-    requireSession();
+  guardedHandle('inventory:listPurchases', (_event, filter?: any) => {
     return inventoryService.listPurchases(filter);
   });
 
-  ipcMain.handle('inventory:listStockMovements', (_event, filter?: any) => {
-    requireSession();
+  guardedHandle('inventory:listStockMovements', (_event, filter?: any) => {
     return inventoryService.listStockMovements(filter);
   });
 
-  ipcMain.handle('inventory:seedDefaultMaterials', (_event, _userId: string) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('inventory:seedDefaultMaterials', (_event, _userId: string) => {
+    const session = SessionService.getSession()!;
     return inventoryService.seedDefaultMaterials(session.id);
   });
 
-  ipcMain.handle('inventory:recordWaste', (_event, _userId: string, materialId: string, qty: number, reason: string) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('inventory:recordWaste', (_event, _userId: string, materialId: string, qty: number, reason: string) => {
+    const session = SessionService.getSession()!;
     return inventoryService.recordWaste(session.id, materialId, qty, reason);
   });
 
-  ipcMain.handle('inventory:recordAdjustment', (_event, _userId: string, materialId: string, countedQty: number, reason: string) => {
-    const session = requireManagerOrOwner();
+  guardedHandle('inventory:recordAdjustment', (_event, _userId: string, materialId: string, countedQty: number, reason: string) => {
+    const session = SessionService.getSession()!;
     return inventoryService.recordStockAdjustment(session.id, materialId, countedQty, reason);
   });
 
-  ipcMain.handle('inventory:saveRecipe', (_event, data: any) => {
-    requireManagerOrOwner();
+  guardedHandle('inventory:saveRecipe', (_event, data: any) => {
     return inventoryService.saveRecipe(data);
   });
 
-  ipcMain.handle('inventory:listSuppliers', () => {
-    requireSession();
+  guardedHandle('inventory:listSuppliers', () => {
     return inventoryService.listSuppliers();
   });
 
-  ipcMain.handle('inventory:createSupplier', (_event, data: any) => {
-    requireManagerOrOwner();
+  guardedHandle('inventory:createSupplier', (_event, data: any) => {
     return inventoryService.createSupplier(data);
   });
 
-  ipcMain.handle('inventory:listMaterialCategories', () => {
-    requireSession();
+  guardedHandle('inventory:listMaterialCategories', () => {
     return inventoryService.listMaterialCategories();
   });
 }

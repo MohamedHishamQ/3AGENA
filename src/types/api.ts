@@ -283,6 +283,7 @@ export interface ElectronAPI {
       updates: { name?: string; role?: 'owner' | 'manager' | 'cashier'; pin?: string; active?: number; max_discount_percent?: number }
     ): Promise<{ success: boolean }>;
     delete(deleterUserId: string, id: string): Promise<{ success: boolean }>;
+    changeOwnerPin(currentPin: string, newPin: string): Promise<{ success: boolean }>;
   };
   shifts: {
     getCurrent(): Promise<ShiftInfo | null>;

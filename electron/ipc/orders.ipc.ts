@@ -2,13 +2,19 @@
  * Agina POS - Orders IPC Handlers
  */
 
-import { ipcMain } from 'electron';
 import { OrderService, CreateOrderInput, PaymentInput, TotalsInput } from '../services/order.service';
 import { SettingsService } from '../services/settings.service';
 import { SessionService } from '../services/session.service';
 import { PrintService } from '../printing/print.service';
 import { scheduleAutoPrint, scheduleHeldOrderPrint } from '../printing/documents';
-import { requireSession, isManagerRole } from './auth-guard';
+import { getDb } from '../db/connection';
+import { isManagerRole } from './auth-guard';
+import {
+  guardedHandle,
+  requireApprover,
+  getManagerApprovalLimitPiasters,
+} from './permissions';
+import { orderVoidArgsSchema, orderRefundArgsSchema } from './schemas';
 
 export function registerOrdersHandlers(): void {
   const orderService = new OrderService();
@@ -17,13 +23,12 @@ export function registerOrdersHandlers(): void {
 
   const hasCash = (payments?: PaymentInput[]) => (payments || []).some((p) => p.method === 'cash');
 
-  ipcMain.handle('orders:calculateTotals', (_event, input: TotalsInput) => {
-    requireSession();
+  guardedHandle('orders:calculateTotals', (_event, input: TotalsInput) => {
     return orderService.calculateTotalsWithSettings(input);
   });
 
-  ipcMain.handle('orders:create', (_event, input: CreateOrderInput, approvalToken?: string) => {
-    const session = requireSession();
+  guardedHandle('orders:create', (_event, input: CreateOrderInput, approvalToken?: string) => {
+    const session = SessionService.getSession()!;
     const token = approvalToken ?? input.approval_token ?? null;
     let discountApproval: { approverId: string; role: 'owner' | 'manager' | 'cashier' } | null = null;
     if (token) {
@@ -75,7 +80,7 @@ export function registerOrdersHandlers(): void {
     };
   });
 
-  ipcMain.handle(
+  guardedHandle(
     'orders:pay',
     (
       _event,
@@ -85,7 +90,7 @@ export function registerOrdersHandlers(): void {
       payments: PaymentInput[],
       options?: { idempotencyKey?: string; collectedAmount?: number }
     ) => {
-      const session = requireSession();
+      const session = SessionService.getSession()!;
       const payRes = orderService.payOrder(orderId, shiftId, session.id, payments, options);
       // Skip duplicate printing on idempotent retry; skip duplicate kitchen ticket if already printed when held
       if (!payRes.duplicate && payments && payments.length > 0) {
@@ -115,8 +120,8 @@ export function registerOrdersHandlers(): void {
     }
   );
 
-  ipcMain.handle('orders:update', (_event, orderId: string, input: CreateOrderInput, approvalToken?: string) => {
-    const session = requireSession();
+  guardedHandle('orders:update', (_event, orderId: string, input: CreateOrderInput, approvalToken?: string) => {
+    const session = SessionService.getSession()!;
     let approverId: string | undefined;
     let discountApproval: { approverId: string; role: 'owner' | 'manager' | 'cashier' } | null = null;
     const token = approvalToken ?? input.approval_token ?? null;
@@ -126,11 +131,9 @@ export function registerOrdersHandlers(): void {
     if (token) {
       const allowedRoles = session.role === 'manager' ? (['owner'] as const) : (['owner', 'manager'] as const);
       const grant = SessionService.consumeApprovalToken(token, [...allowedRoles]);
-      if (!grant || grant.approverId === session.id) {
-        throw new Error('تصريح المدير غير صالح أو منتهي الصلاحية');
-      }
-      approverId = grant.approverId;
-      discountApproval = { approverId: grant.approverId, role: grant.role };
+      requireApprover(session.id, grant, [...allowedRoles]);
+      approverId = grant!.approverId;
+      discountApproval = { approverId: grant!.approverId, role: grant!.role };
     }
     return orderService.updateOrder(
       orderId,
@@ -139,36 +142,31 @@ export function registerOrdersHandlers(): void {
     );
   });
 
-  ipcMain.handle('orders:getPricingDefaults', () => {
-    requireSession();
+  guardedHandle('orders:getPricingDefaults', () => {
     return orderService.getPricingDefaults();
   });
 
-  ipcMain.handle('orders:getHeld', () => {
-    requireSession();
+  guardedHandle('orders:getHeld', () => {
     return orderService.getHeldOrders();
   });
 
-  ipcMain.handle('orders:resumeHeld', (_event, orderId: string) => {
-    requireSession();
+  guardedHandle('orders:resumeHeld', (_event, orderId: string) => {
     return orderService.resumeHeldOrder(orderId);
   });
 
-  ipcMain.handle('orders:discardHeld', (_event, _userId: string, orderId: string) => {
-    const session = requireSession();
+  guardedHandle('orders:discardHeld', (_event, _userId: string, orderId: string) => {
+    const session = SessionService.getSession()!;
     orderService.discardHeldOrder(session.id, orderId);
     return { success: true };
   });
 
   // Crash-Safe Draft Persistence
-  ipcMain.handle('orders:saveDraft', (_event, draftJson: string) => {
-    requireSession();
+  guardedHandle('orders:saveDraft', (_event, draftJson: string) => {
     settingsService.set('crash_draft_order', draftJson);
     return { success: true };
   });
 
-  ipcMain.handle('orders:getDraft', () => {
-    requireSession();
+  guardedHandle('orders:getDraft', () => {
     const raw = settingsService.get('crash_draft_order');
     if (typeof raw === 'string') {
       try {
@@ -189,55 +187,69 @@ export function registerOrdersHandlers(): void {
     return raw;
   });
 
-  ipcMain.handle('orders:clearDraft', () => {
-    requireSession();
+  guardedHandle('orders:clearDraft', () => {
     settingsService.set('crash_draft_order', null);
     return { success: true };
   });
 
   // ---- Phase F: board, history, void/refund ----
-  ipcMain.handle('orders:listActive', () => {
-    requireSession();
+  guardedHandle('orders:listActive', () => {
     return orderService.getActiveOrders();
   });
 
-  ipcMain.handle(
+  guardedHandle(
     'orders:listHistory',
     (
       _event,
       filter: { date?: string; shiftId?: string; allShifts?: boolean; orderNumber?: string | number; limit?: number } = {}
     ) => {
-      const session = requireSession();
+      const session = SessionService.getSession()!;
       // Backend enforces that cashiers can only view the current open shift.
       return orderService.listOrderHistory({ ...filter, actorRole: session.role });
     }
   );
 
-  ipcMain.handle('orders:getDetails', (_event, orderId: string) => {
-    requireSession();
+  guardedHandle('orders:getDetails', (_event, orderId: string) => {
     return orderService.getOrderDetails(orderId);
   });
 
-  ipcMain.handle(
+  guardedHandle(
     'orders:void',
     (_event, _userId: string, orderId: string, reason: string, _approvedBy?: string, approvalToken?: string) => {
-      const session = requireSession();
+      const session = SessionService.getSession()!;
+      const order = getDb()
+        .prepare('SELECT user_id, total FROM orders WHERE id = ? AND deleted_at IS NULL')
+        .get(orderId) as { user_id: string; total: number } | undefined;
+      const limitPiasters = getManagerApprovalLimitPiasters();
+
       let approverId: string | undefined;
-      if (isManagerRole(session.role)) {
+      if (session.role === 'owner') {
         approverId = session.id;
-      } else if (approvalToken) {
-        const grant = SessionService.consumeApprovalToken(approvalToken, ['owner', 'manager']);
-        if (!grant) {
-          throw new Error('تصريح المدير غير صالح أو منتهي الصلاحية');
+      } else if (session.role === 'manager') {
+        const needsOwner = (order?.total ?? 0) > limitPiasters;
+        const isOwnOrder = order?.user_id === session.id;
+        if (needsOwner || isOwnOrder) {
+          const allowed = needsOwner ? (['owner'] as const) : (['owner', 'manager'] as const);
+          const grant = approvalToken ? SessionService.consumeApprovalToken(approvalToken, [...allowed]) : null;
+          requireApprover(session.id, grant, [...allowed]);
+          approverId = grant!.approverId;
+        } else {
+          approverId = session.id;
         }
-        approverId = grant.approverId;
+      } else {
+        const needsOwner = (order?.total ?? 0) > limitPiasters;
+        const allowed = needsOwner ? (['owner'] as const) : (['owner', 'manager'] as const);
+        const grant = approvalToken ? SessionService.consumeApprovalToken(approvalToken, [...allowed]) : null;
+        requireApprover(session.id, grant, [...allowed]);
+        approverId = grant!.approverId;
       }
       orderService.voidOrder(session.id, orderId, reason, approverId);
       return { success: true };
-    }
+    },
+    orderVoidArgsSchema
   );
 
-  ipcMain.handle(
+  guardedHandle(
     'orders:refund',
     (
       _event,
@@ -248,22 +260,39 @@ export function registerOrdersHandlers(): void {
       _approvedBy?: string,
       approvalToken?: string
     ) => {
-      const session = requireSession();
+      const session = SessionService.getSession()!;
+      const order = getDb()
+        .prepare('SELECT user_id, total FROM orders WHERE id = ? AND deleted_at IS NULL')
+        .get(orderId) as { user_id: string; total: number } | undefined;
+      const limitPiasters = getManagerApprovalLimitPiasters();
+
       let approverId: string | undefined;
-      if (isManagerRole(session.role)) {
+      if (session.role === 'owner') {
         approverId = session.id;
-      } else if (approvalToken) {
-        const grant = SessionService.consumeApprovalToken(approvalToken, ['owner', 'manager']);
-        if (!grant) {
-          throw new Error('تصريح المدير غير صالح أو منتهي الصلاحية');
+      } else if (session.role === 'manager') {
+        const needsOwner = amount > limitPiasters;
+        const isOwnOrder = order?.user_id === session.id;
+        if (needsOwner || isOwnOrder) {
+          const allowed = needsOwner ? (['owner'] as const) : (['owner', 'manager'] as const);
+          const grant = approvalToken ? SessionService.consumeApprovalToken(approvalToken, [...allowed]) : null;
+          requireApprover(session.id, grant, [...allowed]);
+          approverId = grant!.approverId;
+        } else {
+          approverId = session.id;
         }
-        approverId = grant.approverId;
+      } else {
+        const needsOwner = amount > limitPiasters;
+        const allowed = needsOwner ? (['owner'] as const) : (['owner', 'manager'] as const);
+        const grant = approvalToken ? SessionService.consumeApprovalToken(approvalToken, [...allowed]) : null;
+        requireApprover(session.id, grant, [...allowed]);
+        approverId = grant!.approverId;
       }
       return orderService.refundOrder(session.id, orderId, amount, reason, approverId);
-    }
+    },
+    orderRefundArgsSchema
   );
 
-  ipcMain.handle(
+  guardedHandle(
     'orders:collectDifference',
     (
       _event,
@@ -274,16 +303,14 @@ export function registerOrdersHandlers(): void {
       approvalToken?: string,
       idempotencyKey?: string
     ) => {
-      const session = requireSession();
+      const session = SessionService.getSession()!;
       let approverId: string | undefined;
-      if (isManagerRole(session.role)) {
+      if (session.role === 'owner') {
         approverId = session.id;
-      } else if (approvalToken) {
-        const grant = SessionService.consumeApprovalToken(approvalToken, ['owner', 'manager']);
-        if (!grant) {
-          throw new Error('تصريح المدير غير صالح أو منتهي الصلاحية');
-        }
-        approverId = grant.approverId;
+      } else {
+        const grant = approvalToken ? SessionService.consumeApprovalToken(approvalToken, ['owner', 'manager']) : null;
+        requireApprover(session.id, grant, ['owner', 'manager']);
+        approverId = grant!.approverId;
       }
       return orderService.collectDifference(
         session.id,
@@ -297,8 +324,7 @@ export function registerOrdersHandlers(): void {
     }
   );
 
-  ipcMain.handle('orders:receipt', (_event, orderId: string) => {
-    requireSession();
+  guardedHandle('orders:receipt', (_event, orderId: string) => {
     return orderService.getOrderDetails(orderId);
   });
 }

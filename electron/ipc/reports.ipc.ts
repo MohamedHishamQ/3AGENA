@@ -1,64 +1,56 @@
 /**
- * Agina POS - Reports IPC Handlers
+ * Agina POS - Reports IPC Handlers (Owner only via CHANNEL_ROLES)
  */
 
-import { ipcMain, dialog } from 'electron';
+import { dialog } from 'electron';
 import fs from 'fs';
 import { ReportService, ReportFilter } from '../services/report.service';
 import { ShiftService } from '../services/shift.service';
 import { PrintService } from '../printing/print.service';
 import { buildShiftReportData } from '../printing/documents';
 import { logger } from '../services/logger';
-import { requireManagerOrOwner, requireOwner } from './auth-guard';
+import { guardedHandle } from './permissions';
 
 export function registerReportsIPC(): void {
   const reportService = new ReportService();
   const shiftService = new ShiftService();
   const printService = new PrintService();
 
-  ipcMain.handle('reports:getSalesSummary', (_event, filter?: ReportFilter) => {
-    requireManagerOrOwner();
+  guardedHandle('reports:getSalesSummary', (_event, filter?: ReportFilter) => {
     return reportService.getSalesSummary(filter);
   });
 
-  ipcMain.handle('reports:getHourlySales', (_event, filter?: ReportFilter) => {
-    requireManagerOrOwner();
+  guardedHandle('reports:getHourlySales', (_event, filter?: ReportFilter) => {
     return reportService.getHourlySales(filter);
   });
 
-  ipcMain.handle('reports:getTopSellingItems', (_event, filter?: ReportFilter, limit?: number) => {
-    requireManagerOrOwner();
+  guardedHandle('reports:getTopSellingItems', (_event, filter?: ReportFilter, limit?: number) => {
     return reportService.getTopSellingItems(filter, limit);
   });
 
-  ipcMain.handle('reports:getSalesByCategory', (_event, filter?: ReportFilter) => {
-    requireManagerOrOwner();
+  guardedHandle('reports:getSalesByCategory', (_event, filter?: ReportFilter) => {
     return reportService.getSalesByCategory(filter);
   });
 
-  ipcMain.handle('reports:getCashierPerformance', (_event, filter?: ReportFilter) => {
-    requireManagerOrOwner();
+  guardedHandle('reports:getCashierPerformance', (_event, filter?: ReportFilter) => {
     return reportService.getCashierPerformance(filter);
   });
 
-  ipcMain.handle('reports:getShiftHistory', (_event, limit?: number) => {
-    requireManagerOrOwner();
+  guardedHandle('reports:getShiftHistory', (_event, limit?: number) => {
     return reportService.getShiftHistory(limit);
   });
 
-  ipcMain.handle('reports:printShiftReport', (_event, shiftId: string) => {
-    requireOwner();
+  guardedHandle('reports:printShiftReport', (_event, shiftId: string) => {
     const summary = shiftService.getShiftSummary(shiftId) as unknown as Record<string, unknown>;
     const data = buildShiftReportData(summary);
     return printService.enqueue('shift_report', null, data);
   });
 
-  ipcMain.handle('reports:exportCsv', async (_event, filter?: ReportFilter) => {
-    requireManagerOrOwner();
+  guardedHandle('reports:exportCsv', async (_event, filter?: ReportFilter) => {
     try {
       const csvData = reportService.exportToCsv(filter);
       const defaultFileName = `agina-report-${new Date().toISOString().slice(0, 10)}.csv`;
-      
+
       const { filePath, canceled } = await dialog.showSaveDialog({
         title: 'تصدير تقرير المبيعات (CSV / Excel)',
         defaultPath: defaultFileName,

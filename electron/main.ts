@@ -43,6 +43,7 @@ function createWindow(): void {
       preload: path.join(__dirname, 'preload.js'),
       // Security: enable Chromium renderer sandbox (better-sqlite3 runs in main process only)
       sandbox: true,
+      devTools: !app.isPackaged,
     },
     // Start maximized for POS use
     show: false,
@@ -50,6 +51,19 @@ function createWindow(): void {
 
   // Security: prevent external popups and unexpected top-level navigations
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  if (app.isPackaged) {
+    mainWindow.webContents.on('before-input-event', (event, input) => {
+      const key = input.key.toLowerCase();
+      if (
+        key === 'f12' ||
+        key === 'f5' ||
+        (input.control && key === 'r') ||
+        (input.control && input.shift && key === 'i')
+      ) {
+        event.preventDefault();
+      }
+    });
+  }
   mainWindow.webContents.on('will-navigate', (event, url) => {
     const isDev = !app.isPackaged;
     const allowed = isDev ? url.startsWith('http://localhost:3000') : url.startsWith('file://');
